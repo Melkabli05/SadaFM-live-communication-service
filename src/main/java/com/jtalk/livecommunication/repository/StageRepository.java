@@ -107,7 +107,32 @@ public class StageRepository extends RedisRepository {
     }
 
     public void muteByHost(UUID roomId, UUID userId) {
-        redis().sadd(micMuteKey(roomId), userId.toString());
+        String key = micMuteKey(roomId);
+        RedisAsyncCommands<String, String> async = connection.async();
+        await(async.sadd(key, userId.toString()), async.expire(key, Long.parseLong(ttlSeconds)));
+    }
+
+    public boolean unmuteByHost(UUID roomId, UUID userId) {
+        Long removed = redis().srem(micMuteKey(roomId), userId.toString());
+        return removed != null && removed > 0;
+    }
+
+    public StageState snapshot(UUID roomId) {
+        RedisAsyncCommands<String, String> redis = connection.async();
+        RedisFuture<List<String>> speakers = redis.zrange(stageKey(roomId), 0, -1);
+        RedisFuture<List<String>> queue = redis.zrange(queueKey(roomId), 0, -1);
+        RedisFuture<Set<String>> mods = redis.smembers(moderatorsKey(roomId));
+        RedisFuture<Set<String>> muted = redis.smembers(micMuteKey(roomId));
+        await(speakers, queue, mods, muted);
+        List<UUID> speakerIds = speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        List<UUID> queueIds = queue.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        List<UUID> modIds = mods.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        List<UUID> hostMutedIds = muted.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        return new StageState(speakerIds, queueIds, modIds, hostMutedIds);
+    }
+
+    static String micMuteKey(UUID roomId) {
+        return roomKey(roomId, "micmute");
     }
 
     public void setSelfMuted(UUID roomId, UUID userId, boolean muted) {
@@ -140,17 +165,6 @@ public class StageRepository extends RedisRepository {
         await(async.srem(selfMuteKey(roomId), id), async.srem(micMuteKey(roomId), id));
     }
 
-    /** The seated speakers and the hand-raise queue: two commands, one round trip. */
-    public StageState snapshot(UUID roomId) {
-        RedisAsyncCommands<String, String> redis = connection.async();
-        RedisFuture<List<String>> speakers = redis.zrange(stageKey(roomId), 0, -1);
-        RedisFuture<List<String>> queue = redis.zrange(queueKey(roomId), 0, -1);
-        await(speakers, queue);
-        return new StageState(
-                speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList(),
-                queue.toCompletableFuture().join().stream().map(UUID::fromString).toList());
-    }
-
     public void clear(UUID roomId) {
         redis().del(stageKey(roomId), queueKey(roomId), micMuteKey(roomId), selfMuteKey(roomId), moderatorsKey(roomId));
     }
@@ -158,27 +172,18 @@ public class StageRepository extends RedisRepository {
     static String moderatorsKey(UUID roomId) {
         return roomKey(roomId, "moderators");
     }
-
-    private static String micMuteKey(UUID roomId) {
-        return roomKey(roomId, "micmute");
-    }
-
     private static String selfMuteKey(UUID roomId) {
         return roomKey(roomId, "selfmute");
     }
-
     private RedisCommands<String, String> redis() {
         return connection.sync();
     }
-
     private String nowMillis() {
         return Long.toString(clock.millis());
     }
-
     static String stageKey(UUID roomId) {
         return roomKey(roomId, "stage");
     }
-
     static String queueKey(UUID roomId) {
         return roomKey(roomId, "hand-queue");
     }

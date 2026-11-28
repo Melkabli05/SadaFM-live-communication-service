@@ -84,18 +84,21 @@ class ParticipantServiceImpl implements ParticipantService {
         leaveRoom(roomId, userId, null);
     }
 
-    @Override
+@Override
     public void leaveRoom(UUID roomId, UUID userId, @io.micronaut.core.annotation.Nullable UUID successorUserId) {
         if (isHost(roomId, userId)) {
             rooms.handleHostExit(roomId, userId, successorUserId, false);
             return;
         }
-        RosterRepository.Departure left = rosterRepository.leave(roomId, userId);   // presence and hand dropped, seat looked up: one round trip
+        RosterRepository.Departure left = rosterRepository.leave(roomId, userId);
+        if (left.wasQueued()) {
+            events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
+        }
         if (left.wasPresent()) {
             events.userLeft(roomId, userId);
         }
         if (!left.onStage()) {
-            return;   // a listener leaving changes nothing on the stage
+            return;
         }
         stages.vacateSeat(roomId, userId);
     }
@@ -104,8 +107,11 @@ class ParticipantServiceImpl implements ParticipantService {
     public void removeFromAllRooms(UUID userId) {
         for (UUID roomId : rooms.openRoomIds()) {
             RosterRepository.Departure left = rosterRepository.leave(roomId, userId);
-            if (!left.wasPresent() && !left.onStage()) {
+            if (!left.wasPresent() && !left.onStage() && !left.wasQueued()) {
                 continue;
+            }
+            if (left.wasQueued()) {
+                events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
             }
             if (left.wasPresent()) {
                 events.userLeft(roomId, userId);
@@ -147,7 +153,9 @@ class ParticipantServiceImpl implements ParticipantService {
             }
         } else {
             dropPresence(roomId, userId);
-            stage.removeHandRaise(roomId, userId);
+            if (stage.removeHandRaise(roomId, userId)) {
+                events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
+            }
         }
         if (presence.count(roomId) == 1) {
             leases.refreshSoloTimer(roomId);

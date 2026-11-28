@@ -33,5 +33,9 @@ public enum RoomEventType {
     /** Host revoked moderator authority from a participant. Carries targetUserId. */
     MODERATOR_REVOKED,
     /** Host grace lease expired with no moderator to succeed; room is closing. */
-    ROOM_CLOSED_HOST_ABSENT
+    ROOM_CLOSED_HOST_ABSENT,
+    /** Host or moderator muted a speaker's microphone. Carries targetUserId and updated stage. */
+    SPEAKER_MUTED,
+    /** Host or moderator unmuted a speaker's microphone. Carries targetUserId and updated stage. */
+    SPEAKER_UNMUTED,
 }

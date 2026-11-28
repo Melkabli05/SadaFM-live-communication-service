@@ -8,6 +8,12 @@ import java.util.UUID;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Serdeable
-public record RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
-                               List<UUID> handRaiseQueue, ChatState chat) {
-}
+public record RoomJoinSnapshot(
+        List<ParticipantPreview> speakers,
+        long audienceCount,
+        AudiencePage audience,
+        List<UUID> handRaiseQueue,
+        List<ParticipantPreview> handRaiseProfiles,
+        List<UUID> hostMuted,
+        List<UUID> moderators,
+        ChatState chat) {}

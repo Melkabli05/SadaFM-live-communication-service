@@ -37,8 +37,7 @@ public class RosterRepository extends RedisRepository {
     }
 
     /** What leaving a room found: whether the person was listed as present, and whether they hold a stage seat. */
-    public record Departure(boolean wasPresent, boolean onStage) {
-    }
+    public record Departure(boolean wasPresent, boolean onStage, boolean wasQueued) {}
 
     public enum HostExitAction {
         CLOSE, CLOSE_HOST_ABSENT, NEED_SUCCESSOR, SUCCESSOR_NOT_IN_ROOM, TRANSFER
@@ -103,7 +102,7 @@ public class RosterRepository extends RedisRepository {
         RedisFuture<Long> mod = redis.srem(StageRepository.moderatorsKey(roomId), id);
         RedisFuture<Double> seat = redis.zscore(StageRepository.stageKey(roomId), id);
         await(present, userIndex, queued, mod, seat);
-        return new Departure(present.toCompletableFuture().join() > 0, seat.toCompletableFuture().join() != null);
+        return new Departure(present.toCompletableFuture().join() > 0, seat.toCompletableFuture().join() != null, queued.toCompletableFuture().join() > 0);
     }
 
     /** Which of the users currently hold a lease: one MGET for all of them. */

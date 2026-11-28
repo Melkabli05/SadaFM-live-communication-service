@@ -7,21 +7,22 @@ import io.micronaut.serde.annotation.Serdeable;
 import java.util.List;
 import java.util.UUID;
 
-/** Snapshot of a room's stage: seated users (host included, seating order) and the hand-raise queue (FIFO). */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Serdeable
 public record StageState(
         List<UUID> speakers,
         List<UUID> handRaiseQueue,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> moderators) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> moderators,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> hostMuted) {
 
     public StageState {
         speakers = List.copyOf(speakers);
         handRaiseQueue = List.copyOf(handRaiseQueue);
         moderators = moderators == null || moderators.isEmpty() ? null : List.copyOf(moderators);
+        hostMuted = hostMuted == null || hostMuted.isEmpty() ? null : List.copyOf(hostMuted);
     }
 
     public StageState(List<UUID> speakers, List<UUID> handRaiseQueue) {
-        this(speakers, handRaiseQueue, null);
+        this(speakers, handRaiseQueue, null, null);
     }
 }

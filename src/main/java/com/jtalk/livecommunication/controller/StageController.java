@@ -29,7 +29,6 @@ import java.util.UUID;
 @Validated
 @RequiredArgsConstructor
 class StageController {
-
     private final StageService stage;
 
     @Get
@@ -60,18 +59,32 @@ class StageController {
         stage.lowerHand(roomId, userId);
     }
 
-    /** Host puts a user on the stage. */
+    /** Host or moderator lowers another participant's raised hand. */
+    @Delete("/raise-hand/{targetUserId}")
+    @Status(HttpStatus.NO_CONTENT)
+    void dismissHandRaise(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
+        stage.dismissHandRaise(roomId, userId, targetUserId);
+    }
+
+    /** Host or moderator puts a user on the stage. */
     @Post("/promote/{targetUserId}")
     @Status(HttpStatus.NO_CONTENT)
     void promoteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
         stage.promoteToStage(roomId, userId, targetUserId);
     }
 
-    /** Host mutes a speaker's microphone. */
+    /** Host or moderator mutes a speaker's microphone. */
     @Post("/mute/{targetUserId}")
     @Status(HttpStatus.NO_CONTENT)
     void muteSpeaker(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
         stage.muteSpeaker(roomId, userId, targetUserId);
+    }
+
+    /** Host or moderator unmutes a host-muted speaker's microphone. */
+    @Delete("/mute/{targetUserId}")
+    @Status(HttpStatus.NO_CONTENT)
+    void unmuteSpeaker(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
+        stage.unmuteSpeaker(roomId, userId, targetUserId);
     }
 
     /** Host or moderator steps a speaker down to the audience. */

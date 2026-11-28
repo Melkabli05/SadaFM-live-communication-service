@@ -10,6 +10,7 @@ import com.jtalk.livecommunication.domain.model.ChatState;
 import com.jtalk.livecommunication.domain.model.RoomComment;
 import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.CommentRepository;
+import com.jtalk.livecommunication.repository.StageRepository;
 import com.jtalk.livecommunication.service.CommentService;
 import com.jtalk.livecommunication.service.RoomAccessValidator;
 import com.jtalk.livecommunication.service.VoiceRoomService;
@@ -39,6 +40,7 @@ class CommentServiceImpl implements CommentService {
     private final VoiceRoomService rooms;
     private final CommentRepository comments;
     private final RoomAccessValidator access;
+    private final StageRepository stage;
     private final LiveKitGateway gateway;
     private final ReactionThrottle throttle;
     private final Clock clock;
@@ -46,7 +48,8 @@ class CommentServiceImpl implements CommentService {
     @Override
     public ChatState chat(UUID roomId, UUID userId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
-        return comments.state(roomId, userId, room.isHost(userId)).orElseThrow(() -> notInRoom(roomId, userId));
+        boolean canModerate = room.isHost(userId) || stage.isModerator(roomId, userId);
+        return comments.state(roomId, userId, canModerate).orElseThrow(() -> notInRoom(roomId, userId));
     }
 
     @Override

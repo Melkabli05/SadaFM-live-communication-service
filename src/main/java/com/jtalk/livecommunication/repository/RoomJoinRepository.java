@@ -20,8 +20,10 @@ import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -30,9 +32,9 @@ import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_STAG
 
 @Singleton
 public class RoomJoinRepository extends RedisRepository {
-
     private static final int PAGE_SIZE = 20;
     private static final int CANDIDATE_COUNT = PAGE_SIZE + MAX_STAGE_SEATS + 1;
+
     private final PresenceRepository presence;
     private final CommentRepository comments;
     private final Clock clock;
@@ -88,14 +90,16 @@ public class RoomJoinRepository extends RedisRepository {
         List<String> speakerIds = raw.speakers();
         List<String> listeners = raw.listeners();
         List<String> visible = listeners.stream().limit(PAGE_SIZE).toList();
+        List<String> handQueueStrings = raw.handQueue().stream().map(UUID::toString).toList();
+        boolean canModerate = host || raw.moderator();
         var chatHistory = comments.readHistory(roomId, raw.comments());
         var redis = connection.async();
-        var profiles = requestProfiles(redis, speakerIds, visible, entering ? userId.toString() : null);
+        var profiles = requestProfiles(redis, speakerIds, visible, handQueueStrings, entering ? userId.toString() : null);
         var leases = speakerIds.isEmpty() ? null
                 : redis.mget(speakerIds.stream().map(id -> LeaseRepository.key(roomId, UUID.fromString(id))).toArray(String[]::new));
-        List<UUID> authors = chatHistory.stream().map(comment -> comment.authorId()).distinct().toList();
-        var muted = host && !authors.isEmpty()
-                ? redis.smismember(CommentRepository.mutedKey(roomId), authors.stream().map(UUID::toString).toArray(String[]::new)) : null;
+        var mutedMembers = canModerate ? redis.smembers(CommentRepository.mutedKey(roomId)) : null;
+        var hostMutedFuture = redis.smembers(StageRepository.micMuteKey(roomId));
+        var moderatorsFuture = redis.smembers(StageRepository.moderatorsKey(roomId));
         var reactions = chatHistory.isEmpty() ? null : CommentRepository.requestReactions(redis, roomId, userId, chatHistory);
 
         Map<String, ParticipantPreview> previews = readProfiles(profiles);
@@ -104,11 +108,10 @@ public class RoomJoinRepository extends RedisRepository {
         for (int i = 0; i < leaseValues.size(); i++) {
             if (leaseValues.get(i).hasValue()) reconnecting.add(speakerIds.get(i));
         }
-        List<UUID> mutedUsers = List.of();
-        if (muted != null) {
-            List<Boolean> flags = muted.toCompletableFuture().join();
-            mutedUsers = java.util.stream.IntStream.range(0, flags.size()).filter(flags::get).mapToObj(authors::get).toList();
-        }
+        List<UUID> mutedUsers = mutedMembers == null ? List.of()
+                : mutedMembers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        List<UUID> hostMuted = hostMutedFuture.toCompletableFuture().join().stream().map(UUID::fromString).toList();
+        List<UUID> moderators = moderatorsFuture.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         var chat = new ChatState(chatHistory, raw.topic(), raw.muted(), mutedUsers,
                 CommentRepository.readReactions(chatHistory, reactions));
         var stats = new RoomLiveStats(speakerIds.stream().map(UUID::fromString).toList(), raw.participantCount(), raw.handRaiseCount());
@@ -116,7 +119,9 @@ public class RoomJoinRepository extends RedisRepository {
             var preview = previews.get(id);
             return new ParticipantPreview(preview.userId(), preview.displayName(), preview.avatarUrl(), preview.nativeLanguage(), reconnecting.contains(id));
         }).toList();
-        var snapshot = new RoomJoinSnapshot(speakers, raw.audienceCount(), page(listeners, previews), raw.handQueue(), chat);
+        var handRaiseProfiles = handQueueStrings.stream().map(previews::get).filter(Objects::nonNull).toList();
+        var snapshot = new RoomJoinSnapshot(speakers, raw.audienceCount(), page(listeners, previews),
+                raw.handQueue(), handRaiseProfiles, hostMuted, moderators, chat);
         return Optional.of(new RoomState(stats, snapshot, entering ? previews.get(userId.toString()) : null, raw.entry() > 0, raw.entry() == 2, raw.moderator()));
     }
 
@@ -134,7 +139,7 @@ public class RoomJoinRepository extends RedisRepository {
         var candidates = candidates(redis, roomId, recent(), rank == null ? 0 : rank + 1);
         await(stage, candidates);
         List<String> listeners = excludeSpeakers(candidates.toCompletableFuture().join(), stage.toCompletableFuture().join());
-        return page(listeners, readProfiles(requestProfiles(redis, List.of(), listeners.stream().limit(PAGE_SIZE).toList(), null)));
+        return page(listeners, readProfiles(requestProfiles(redis, List.of(), listeners.stream().limit(PAGE_SIZE).toList(), List.of(), null)));
     }
 
     private static AudiencePage page(List<String> listeners, Map<String, ParticipantPreview> profiles) {
@@ -162,9 +167,11 @@ public class RoomJoinRepository extends RedisRepository {
     }
 
     private static Map<String, RedisFuture<List<KeyValue<String, String>>>> requestProfiles(
-            RedisAsyncCommands<String, String> redis, List<String> speakers, List<String> listeners, String joiner) {
-        var ids = new java.util.LinkedHashSet<>(speakers);
+            RedisAsyncCommands<String, String> redis, List<String> speakers, List<String> listeners,
+            List<String> handQueue, @Nullable String joiner) {
+        var ids = new LinkedHashSet<>(speakers);
         ids.addAll(listeners);
+        ids.addAll(handQueue);
         if (joiner != null) ids.add(joiner);
         Map<String, RedisFuture<List<KeyValue<String, String>>>> requests = new LinkedHashMap<>();
         for (String id : ids) {

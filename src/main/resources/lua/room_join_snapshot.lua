@@ -50,14 +50,28 @@ for _, candidate in ipairs(candidates) do
   end
 end
 
+local isModerator = redis.call('SISMEMBER', KEYS[9], userId) == 1
+local rawHands = redis.call('ZRANGE', KEYS[3], 0, -1)
+local activeHands = {}
+for _, id in ipairs(rawHands) do
+  local score = redis.call('ZSCORE', KEYS[1], id)
+  if score and tonumber(score) >= tonumber(ARGV[1]) and not seated[id] then
+    activeHands[#activeHands + 1] = id
+  else
+    redis.call('ZREM', KEYS[3], id)
+  end
+end
+
 local hands = {}
-if host then
-  hands = redis.call('ZRANGE', KEYS[3], 0, pageSize - 1)
+if host or isModerator then
+  for i = 1, math.min(#activeHands, pageSize) do
+    hands[i] = activeHands[i]
+  end
 elseif redis.call('ZSCORE', KEYS[3], userId) then
   hands[1] = userId
 end
 
 local participants = redis.call('ZCOUNT', KEYS[1], ARGV[1], '+inf')
-return {entry, speakers, audience, participants, participants - presentSpeakers, redis.call('ZCARD', KEYS[3]),
+return {entry, speakers, audience, participants, participants - presentSpeakers, #activeHands,
   hands, redis.call('LRANGE', KEYS[4], 0, tonumber(ARGV[6]) - 1), redis.call('GET', KEYS[5]),
-  redis.call('SISMEMBER', KEYS[6], userId), redis.call('SISMEMBER', KEYS[9], userId)}
+  redis.call('SISMEMBER', KEYS[6], userId), isModerator and 1 or 0}

@@ -31,11 +31,17 @@ public interface StageService {
 
     void lowerHand(@NonNull UUID roomId, @NonNull UUID userId);
 
-    /** Host-only: puts a user on the stage (taking them off the queue). */
+    /** Host or moderator: lowers another participant's raised hand. */
+    void dismissHandRaise(@NonNull UUID roomId, @NonNull UUID moderatorId, @NonNull UUID targetUserId);
+
+    /** Host or moderator: puts a user on the stage (taking them off the queue). */
     void promoteToStage(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID targetUserId);
 
-    /** Host-only: mutes a speaker's microphone. They can unmute themselves. */
+    /** Host or moderator: mutes a speaker's microphone and revokes publish permission until unmuted. */
     void muteSpeaker(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID targetUserId);
+
+    /** Host or moderator: unmutes a host-muted speaker and restores microphone publish permission. */
+    void unmuteSpeaker(@NonNull UUID roomId, @NonNull UUID moderatorId, @NonNull UUID targetUserId);
 
     /** Host or moderator: steps a speaker down to the audience. */
     void demoteToListener(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID targetUserId);

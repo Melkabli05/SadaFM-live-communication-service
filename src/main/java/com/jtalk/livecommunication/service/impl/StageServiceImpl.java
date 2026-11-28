@@ -1,22 +1,24 @@
 package com.jtalk.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.dto.request.NetworkModeRequest;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.StageResponse;
+import com.jtalk.livecommunication.config.CommunicationConstants;
+import com.jtalk.livecommunication.config.ProblemType;
 import com.jtalk.livecommunication.domain.entity.VoiceRoom;
 import com.jtalk.livecommunication.domain.enums.NetworkMode;
 import com.jtalk.livecommunication.domain.enums.RoomEventType;
 import com.jtalk.livecommunication.dto.ApiMapper;
+import com.jtalk.livecommunication.dto.request.NetworkModeRequest;
+import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
+import com.jtalk.livecommunication.dto.response.StageResponse;
+import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.PrunedTrackRepository;
 import com.jtalk.livecommunication.repository.StageRepository;
+import com.jtalk.livecommunication.service.RoomAccessValidator;
 import com.jtalk.livecommunication.service.StageService;
 import com.jtalk.livecommunication.service.VoiceRoomService;
-import com.jtalk.livecommunication.service.RoomAccessValidator;
-import com.jtalk.livecommunication.config.ProblemType;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.zalando.problem.ThrowableProblem;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,8 +29,6 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 class StageServiceImpl implements StageService {
-
-
     private final VoiceRoomService rooms;
     private final StageRepository stage;
     private final PrunedTrackRepository prunedTracks;
@@ -94,9 +94,26 @@ class StageServiceImpl implements StageService {
     }
 
     @Override
+    public void dismissHandRaise(UUID roomId, UUID moderatorId, UUID targetUserId) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireModeratorOrHost(room, moderatorId, "dismiss raised hands");
+        if (stage.removeHandRaise(roomId, targetUserId)) {
+            events.announceStage(roomId, RoomEventType.HAND_LOWERED, targetUserId);
+        }
+    }
+
+    @Override
     public void promoteToStage(UUID roomId, UUID hostId, UUID targetUserId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireModeratorOrHost(room, hostId, "promote listeners to the stage");
+        try {
+            access.requireInRoom(roomId, targetUserId);
+        } catch (ThrowableProblem problem) {
+            if (stage.removeHandRaise(roomId, targetUserId)) {
+                events.announceStage(roomId, RoomEventType.HAND_LOWERED, targetUserId);
+            }
+            throw problem;
+        }
         if (!stage.tryClaimStageSeat(roomId, targetUserId, room.maxStageSeats())) {
             throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
         }
@@ -113,7 +130,18 @@ class StageServiceImpl implements StageService {
         stage.muteByHost(roomId, targetUserId);
         gateway.muteMicrophone(roomId, targetUserId);
         gateway.setPublishPermission(roomId, targetUserId, false);
+        events.announceStage(roomId, RoomEventType.SPEAKER_MUTED, targetUserId);
         log.info("Moderator/Host {} muted speaker {} in room {}", hostId, targetUserId, roomId);
+    }
+
+    @Override
+    public void unmuteSpeaker(UUID roomId, UUID moderatorId, UUID targetUserId) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireCanModerateTarget(room, moderatorId, targetUserId, "unmute speakers");
+        stage.unmuteByHost(roomId, targetUserId);
+        gateway.setPublishPermission(roomId, targetUserId, true);
+        events.announceStage(roomId, RoomEventType.SPEAKER_UNMUTED, targetUserId);
+        log.info("Moderator/Host {} unmuted speaker {} in room {}", moderatorId, targetUserId, roomId);
     }
 
     @Override
@@ -133,9 +161,9 @@ class StageServiceImpl implements StageService {
             throw ProblemType.HOST_CANNOT_LEAVE_STAGE.because("The host already has full room permissions");
         }
         if (moderator && !stage.isModerator(roomId, targetUserId)
-                && stage.moderators(roomId).size() >= com.jtalk.livecommunication.config.CommunicationConstants.MAX_MODERATORS) {
+                && stage.moderators(roomId).size() >= CommunicationConstants.MAX_MODERATORS) {
             throw ProblemType.MODERATOR_LIMIT_REACHED.because("A room can have at most "
-                    + com.jtalk.livecommunication.config.CommunicationConstants.MAX_MODERATORS + " moderators");
+                    + CommunicationConstants.MAX_MODERATORS + " moderators");
         }
         boolean changed = moderator
                 ? stage.addModerator(roomId, targetUserId)
@@ -174,5 +202,4 @@ class StageServiceImpl implements StageService {
         rooms.getRequiredActiveRoom(roomId);
         return mapper.toResponse(stage.snapshot(roomId));
     }
-
 }
