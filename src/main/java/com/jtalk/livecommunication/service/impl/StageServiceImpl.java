@@ -5,6 +5,7 @@ import com.jtalk.livecommunication.config.ProblemType;
 import com.jtalk.livecommunication.domain.entity.VoiceRoom;
 import com.jtalk.livecommunication.domain.enums.NetworkMode;
 import com.jtalk.livecommunication.domain.enums.RoomEventType;
+import com.jtalk.livecommunication.domain.event.StageInviteExpired;
 import com.jtalk.livecommunication.dto.ApiMapper;
 import com.jtalk.livecommunication.dto.request.NetworkModeRequest;
 import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
@@ -15,6 +16,7 @@ import com.jtalk.livecommunication.repository.StageRepository;
 import com.jtalk.livecommunication.service.RoomAccessValidator;
 import com.jtalk.livecommunication.service.StageService;
 import com.jtalk.livecommunication.service.VoiceRoomService;
+import io.micronaut.runtime.event.annotation.EventListener;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +48,7 @@ class StageServiceImpl implements StageService {
             throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
         }
         stage.clearUserMuteStates(roomId, userId);
+        stage.setSelfMuted(roomId, userId, true);
         gateway.setPublishPermission(roomId, userId, true);
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, null);
         return rooms.sessionFor(room, userId, true, !room.isHost(userId));
@@ -109,8 +112,12 @@ class StageServiceImpl implements StageService {
         try {
             access.requireInRoom(roomId, targetUserId);
         } catch (ThrowableProblem problem) {
-            if (stage.removeHandRaise(roomId, targetUserId)) {
+            boolean handChanged = stage.removeHandRaise(roomId, targetUserId);
+            boolean inviteChanged = stage.cancelInvite(roomId, targetUserId);
+            if (handChanged) {
                 events.announceStage(roomId, RoomEventType.HAND_LOWERED, targetUserId);
+            } else if (inviteChanged) {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, targetUserId);
             }
             throw problem;
         }
@@ -118,9 +125,91 @@ class StageServiceImpl implements StageService {
             throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
         }
         stage.clearUserMuteStates(roomId, targetUserId);
+        stage.setSelfMuted(roomId, targetUserId, true);
         gateway.setPublishPermission(roomId, targetUserId, true);
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, targetUserId);
         log.info("Moderator/Host {} promoted user {} to stage in room {}", hostId, targetUserId, roomId);
+    }
+
+    @Override
+    public void inviteToStage(UUID roomId, UUID moderatorId, UUID targetUserId) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireModeratorOrHost(room, moderatorId, "invite listeners to the stage");
+        try {
+            access.requireInRoom(roomId, targetUserId);
+        } catch (ThrowableProblem problem) {
+            if (stage.cancelInvite(roomId, targetUserId)) {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, targetUserId);
+            }
+            throw problem;
+        }
+        int outcome = stage.inviteToStage(roomId, moderatorId, targetUserId, room.maxStageSeats());
+        switch (outcome) {
+            case -1 -> throw ProblemType.ALREADY_ON_STAGE.because(targetUserId + " is already on stage");
+            case -2 -> throw ProblemType.STAGE_INVITE_ALREADY_PENDING.because(targetUserId + " already has a pending stage invitation");
+            case 0 -> throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
+            default -> {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITED, targetUserId);
+                log.info("Moderator/Host {} invited user {} to stage in room {}", moderatorId, targetUserId, roomId);
+            }
+        }
+    }
+
+    @Override
+    public void cancelStageInvite(UUID roomId, UUID moderatorId, UUID targetUserId) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireModeratorOrHost(room, moderatorId, "cancel stage invitations");
+        if (stage.cancelInvite(roomId, targetUserId)) {
+            events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, targetUserId);
+        }
+    }
+
+    @Override
+    public RoomSessionResponse acceptStageInvite(UUID roomId, UUID userId) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
+        int outcome = stage.acceptStageInvite(roomId, userId, room.maxStageSeats());
+        switch (outcome) {
+            case -1 -> {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_EXPIRED, userId);
+                throw ProblemType.STAGE_INVITE_NOT_FOUND.because("Stage invitation has expired or was cancelled");
+            }
+            case 0 -> {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, userId);
+                throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
+            }
+            case 1 -> {
+                events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
+                return rooms.sessionFor(room, userId, true, stage.isModerator(roomId, userId));
+            }
+            default -> {
+                stage.clearUserMuteStates(roomId, userId);
+                stage.setSelfMuted(roomId, userId, true);
+                gateway.setPublishPermission(roomId, userId, true);
+                events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
+                log.info("User {} accepted stage invite in room {}", userId, roomId);
+                return rooms.sessionFor(room, userId, true, stage.isModerator(roomId, userId));
+            }
+        }
+    }
+
+    @Override
+    public void declineStageInvite(UUID roomId, UUID userId) {
+        rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
+        if (stage.cancelInvite(roomId, userId)) {
+            events.announceStage(roomId, RoomEventType.STAGE_INVITE_DECLINED, userId);
+        }
+    }
+
+    @EventListener
+    void onStageInviteExpired(StageInviteExpired event) {
+        if (rooms.findActiveRoom(event.roomId()).isEmpty()) {
+            return;
+        }
+        if (stage.removeExpiredInvite(event.roomId(), event.userId())) {
+            events.announceStage(event.roomId(), RoomEventType.STAGE_INVITE_EXPIRED, event.userId());
+        }
     }
 
     @Override

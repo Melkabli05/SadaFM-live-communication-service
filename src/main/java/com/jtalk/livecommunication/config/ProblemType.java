@@ -23,6 +23,8 @@ public enum ProblemType {
     MODERATOR_LIMIT_REACHED(HttpStatus.CONFLICT, "Moderator limit reached"),
     STAGE_FULL(HttpStatus.CONFLICT, "Stage is full"),
     ALREADY_ON_STAGE(HttpStatus.CONFLICT, "Already on stage"),
+    STAGE_INVITE_ALREADY_PENDING(HttpStatus.CONFLICT, "Stage invitation already pending"),
+    STAGE_INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Stage invitation not found or expired"),
     HOST_CANNOT_LEAVE_STAGE(HttpStatus.FORBIDDEN, "The host keeps their stage seat"),
     CANNOT_KICK_HOST(HttpStatus.UNPROCESSABLE_ENTITY, "The host cannot be kicked"),
     KICKED_FROM_ROOM(HttpStatus.FORBIDDEN, "Removed from this room"),

@@ -1,6 +1,7 @@
 package com.jtalk.livecommunication.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.util.List;
@@ -16,4 +17,12 @@ public record RoomJoinSnapshot(
         List<ParticipantPreview> handRaiseProfiles,
         List<UUID> hostMuted,
         List<UUID> moderators,
-        ChatState chat) {}
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites,
+        ChatState chat) {
+
+    public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
+                            List<UUID> handRaiseQueue, List<ParticipantPreview> handRaiseProfiles,
+                            List<UUID> hostMuted, List<UUID> moderators, ChatState chat) {
+        this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators, null, chat);
+    }
+}

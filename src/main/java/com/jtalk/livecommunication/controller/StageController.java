@@ -66,11 +66,38 @@ class StageController {
         stage.dismissHandRaise(roomId, userId, targetUserId);
     }
 
-    /** Host or moderator puts a user on the stage. */
+    /** Host or moderator puts a user on the stage immediately (e.g., raised-hand approval). */
     @Post("/promote/{targetUserId}")
     @Status(HttpStatus.NO_CONTENT)
     void promoteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
         stage.promoteToStage(roomId, userId, targetUserId);
+    }
+
+    /** Host or moderator invites a listener to join the stage (requires explicit acceptance). */
+    @Post("/invite/{targetUserId}")
+    @Status(HttpStatus.ACCEPTED)
+    void inviteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
+        stage.inviteToStage(roomId, userId, targetUserId);
+    }
+
+    /** Host or moderator cancels a listener's pending stage invitation. */
+    @Delete("/invite/{targetUserId}")
+    @Status(HttpStatus.NO_CONTENT)
+    void cancelStageInvite(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
+        stage.cancelStageInvite(roomId, userId, targetUserId);
+    }
+
+    /** Invited listener accepts a pending stage invitation and joins the stage muted by default. */
+    @Post("/invite/accept")
+    RoomSessionResponse acceptStageInvite(UUID roomId, @CurrentUser UUID userId) {
+        return stage.acceptStageInvite(roomId, userId);
+    }
+
+    /** Invited listener declines a pending stage invitation. */
+    @Post("/invite/decline")
+    @Status(HttpStatus.NO_CONTENT)
+    void declineStageInvite(UUID roomId, @CurrentUser UUID userId) {
+        stage.declineStageInvite(roomId, userId);
     }
 
     /** Host or moderator mutes a speaker's microphone. */

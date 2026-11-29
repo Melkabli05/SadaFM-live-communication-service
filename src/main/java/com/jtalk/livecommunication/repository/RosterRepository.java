@@ -36,8 +36,12 @@ public class RosterRepository extends RedisRepository {
         }
     }
 
-    /** What leaving a room found: whether the person was listed as present, and whether they hold a stage seat. */
-    public record Departure(boolean wasPresent, boolean onStage, boolean wasQueued) {}
+    /** What leaving a room found: whether the person was listed as present, held a stage seat, raised hand, or pending stage invite. */
+    public record Departure(boolean wasPresent, boolean onStage, boolean wasQueued, boolean wasInvited) {
+        public Departure(boolean wasPresent, boolean onStage, boolean wasQueued) {
+            this(wasPresent, onStage, wasQueued, false);
+        }
+    }
 
     public enum HostExitAction {
         CLOSE, CLOSE_HOST_ABSENT, NEED_SUCCESSOR, SUCCESSOR_NOT_IN_ROOM, TRANSFER
@@ -92,17 +96,24 @@ public class RosterRepository extends RedisRepository {
                 leaseHolders(roomId, people), modIds);
     }
 
-    /** Drops the person from the room and its hand-raise queue, and looks up their seat: three commands, one round trip. */
+    /** Drops the person from the room, hand-raise queue, and pending stage invites in one round trip. */
     public Departure leave(UUID roomId, UUID userId) {
         RedisAsyncCommands<String, String> redis = connection.async();
         String id = userId.toString();
         RedisFuture<Long> present = redis.zrem(PresenceRepository.key(roomId), id);
         RedisFuture<Long> userIndex = redis.hdel(PresenceRepository.USER_ROOM_KEY, id);
         RedisFuture<Long> queued = redis.zrem(StageRepository.queueKey(roomId), id);
+        RedisFuture<Long> inviteZset = redis.zrem(StageRepository.invitesKey(roomId), id);
+        RedisFuture<Long> inviteKey = redis.del(StageRepository.inviteKey(roomId, userId));
         RedisFuture<Long> mod = redis.srem(StageRepository.moderatorsKey(roomId), id);
         RedisFuture<Double> seat = redis.zscore(StageRepository.stageKey(roomId), id);
-        await(present, userIndex, queued, mod, seat);
-        return new Departure(present.toCompletableFuture().join() > 0, seat.toCompletableFuture().join() != null, queued.toCompletableFuture().join() > 0);
+        await(present, userIndex, queued, inviteZset, inviteKey, mod, seat);
+        boolean wasInvited = inviteZset.toCompletableFuture().join() > 0 || inviteKey.toCompletableFuture().join() > 0;
+        return new Departure(
+                present.toCompletableFuture().join() > 0,
+                seat.toCompletableFuture().join() != null,
+                queued.toCompletableFuture().join() > 0,
+                wasInvited);
     }
 
     /** Which of the users currently hold a lease: one MGET for all of them. */

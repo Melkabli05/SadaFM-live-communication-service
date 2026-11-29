@@ -12,4 +12,5 @@ import java.util.UUID;
 public record StageResponse(
         List<UUID> speakers,
         List<UUID> handRaiseQueue,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> hostMuted) {}
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> hostMuted,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites) {}

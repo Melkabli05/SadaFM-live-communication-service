@@ -84,13 +84,16 @@ class ParticipantServiceImpl implements ParticipantService {
         leaveRoom(roomId, userId, null);
     }
 
-@Override
+    @Override
     public void leaveRoom(UUID roomId, UUID userId, @io.micronaut.core.annotation.Nullable UUID successorUserId) {
         if (isHost(roomId, userId)) {
             rooms.handleHostExit(roomId, userId, successorUserId, false);
             return;
         }
         RosterRepository.Departure left = rosterRepository.leave(roomId, userId);
+        if (left.wasInvited()) {
+            events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, userId);
+        }
         if (left.wasQueued()) {
             events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
         }
@@ -107,8 +110,11 @@ class ParticipantServiceImpl implements ParticipantService {
     public void removeFromAllRooms(UUID userId) {
         for (UUID roomId : rooms.openRoomIds()) {
             RosterRepository.Departure left = rosterRepository.leave(roomId, userId);
-            if (!left.wasPresent() && !left.onStage() && !left.wasQueued()) {
+            if (!left.wasPresent() && !left.onStage() && !left.wasQueued() && !left.wasInvited()) {
                 continue;
+            }
+            if (left.wasInvited()) {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, userId);
             }
             if (left.wasQueued()) {
                 events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
@@ -153,6 +159,9 @@ class ParticipantServiceImpl implements ParticipantService {
             }
         } else {
             dropPresence(roomId, userId);
+            if (stage.cancelInvite(roomId, userId)) {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, userId);
+            }
             if (stage.removeHandRaise(roomId, userId)) {
                 events.announceStage(roomId, RoomEventType.HAND_LOWERED, userId);
             }

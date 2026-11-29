@@ -174,6 +174,9 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         VoiceRoomResponse updated = toResponse(saved);
         feed.updated(updated);
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
+        if (stage.pruneInvitesIfFull(roomId, saved.maxStageSeats())) {
+            events.announceStage(roomId, RoomEventType.STAGE_UPDATED, null);
+        }
         return updated;
     }
 
@@ -402,10 +405,14 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @Override
     public RoomSessionResponse sessionFor(VoiceRoom room, UUID userId, boolean onStage, boolean isModerator) {
         var live = liveStats.findForSession(room.id(), userId);
+        StageRepository.MuteState mute = onStage
+                ? stage.muteState(room.id(), userId)
+                : new StageRepository.MuteState(false, false);
+        boolean canPublish = onStage && !mute.hostMuted();
         return new RoomSessionResponse(mapper.toResponse(room, live.stats()), gateway.serverUrl(),
-                gateway.generateToken(room.id(), userId, onStage),
+                gateway.generateToken(room.id(), userId, canPublish),
                 room.roleOf(userId, onStage),
-                onStage, live.chatMuted(), null, isModerator);
+                canPublish, live.chatMuted(), mute.selfMuted(), mute.hostMuted(), null, isModerator);
     }
 
     @Override

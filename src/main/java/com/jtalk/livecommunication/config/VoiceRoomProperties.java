@@ -20,6 +20,8 @@ public record VoiceRoomProperties(
         @Bindable(defaultValue = "PT10M") Duration soloRoomTtl,
         /* How long a warned solo host has to tap Stay Live before the room closes. */
         @Bindable(defaultValue = "PT60S") Duration idleWarningTtl,
+        /* How long a pending stage invitation remains valid before expiring automatically. */
+        @Bindable(defaultValue = "PT45S") Duration stageInviteTtl,
         /* How many comments one person may post in a room per window. */
         @Bindable(defaultValue = "3") int commentsPerWindow,
         /* The window the comment limit counts in. */

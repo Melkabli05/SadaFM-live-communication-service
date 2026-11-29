@@ -10,20 +10,18 @@ import jakarta.validation.constraints.NotNull;
 
 import java.util.UUID;
 
-/** Stage seats, the hand-raise queue, host promotions and demotions and low-bandwidth mode. */
+/** Stage seats, invitations, hand-raise queue, host promotions and demotions and low-bandwidth mode. */
 @Validated
 public interface StageService {
 
-    /** Atomically takes a free seat (leaving the hand-raise queue) and upgrades publish rights. */
+    /** Atomically takes a free seat (leaving the hand-raise queue) and upgrades publish rights (muted by default). */
     RoomSessionResponse claimStageSeat(@NonNull UUID roomId, @NonNull UUID userId);
 
-    /** Steps down to the audience and, atomically, seats the longest-waiting hand-raiser. The host keeps their seat. */
+    /** Steps down to the audience and frees the seat. The host keeps their seat. */
     void leaveStageSeat(@NonNull UUID roomId, @NonNull UUID userId);
 
     /**
-     * Frees a user's seat, seats the longest-waiting hand-raiser in their place and tells the room. The one place that
-     * rule lives, for callers that have already decided the user must go: they left the room, or their grace lease
-     * ran out after a disconnect. No permission check; the user's own publish rights are not touched.
+     * Frees a user's seat and tells the room. Used when a user leaves the room or their grace lease expires.
      */
     void vacateSeat(@NonNull UUID roomId, @NonNull UUID userId);
 
@@ -34,8 +32,20 @@ public interface StageService {
     /** Host or moderator: lowers another participant's raised hand. */
     void dismissHandRaise(@NonNull UUID roomId, @NonNull UUID moderatorId, @NonNull UUID targetUserId);
 
-    /** Host or moderator: puts a user on the stage (taking them off the queue). */
+    /** Host or moderator: puts a user on the stage immediately (e.g., raised-hand approval). Starts muted by default. */
     void promoteToStage(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID targetUserId);
+
+    /** Host or moderator: sends a pending stage invitation to a listener (rejected if full, on stage, or already invited). */
+    void inviteToStage(@NonNull UUID roomId, @NonNull UUID moderatorId, @NonNull UUID targetUserId);
+
+    /** Host or moderator: cancels a listener's pending stage invitation. */
+    void cancelStageInvite(@NonNull UUID roomId, @NonNull UUID moderatorId, @NonNull UUID targetUserId);
+
+    /** Invited listener: accepts the invitation and joins the stage muted by default. */
+    RoomSessionResponse acceptStageInvite(@NonNull UUID roomId, @NonNull UUID userId);
+
+    /** Invited listener: declines a pending stage invitation. */
+    void declineStageInvite(@NonNull UUID roomId, @NonNull UUID userId);
 
     /** Host or moderator: mutes a speaker's microphone and revokes publish permission until unmuted. */
     void muteSpeaker(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID targetUserId);

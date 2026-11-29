@@ -4,6 +4,14 @@ package com.jtalk.livecommunication.domain.enums;
 public enum RoomEventType {
     /** Seats changed (someone took, left or lost a seat, or was promoted). Carries the new stage. */
     STAGE_UPDATED,
+    /** Host or moderator sent a stage invitation to a listener. Carries targetUserId and updated stage. */
+    STAGE_INVITED,
+    /** An invited listener declined their pending stage invitation. Carries targetUserId and updated stage. */
+    STAGE_INVITE_DECLINED,
+    /** A pending stage invitation was cancelled (by moderator, stage filling, or user leaving). Carries targetUserId and updated stage. */
+    STAGE_INVITE_CANCELLED,
+    /** A pending stage invitation expired after its TTL elapsed. Carries targetUserId and updated stage. */
+    STAGE_INVITE_EXPIRED,
     HAND_RAISED,
     HAND_LOWERED,
     /** A speaker's media dropped; their seat is held for the grace lease. */
