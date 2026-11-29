@@ -1,26 +1,27 @@
 package com.jtalk.livecommunication.service.impl;
 
+import com.jtalk.livecommunication.config.ProblemType;
+import com.jtalk.livecommunication.domain.entity.VoiceRoom;
+import com.jtalk.livecommunication.domain.enums.PresenceStatus;
+import com.jtalk.livecommunication.domain.enums.RoomEventType;
+import com.jtalk.livecommunication.domain.event.LeaseExpired;
+import com.jtalk.livecommunication.domain.model.AudiencePage;
+import com.jtalk.livecommunication.domain.model.Participant;
+import com.jtalk.livecommunication.dto.ApiMapper;
 import com.jtalk.livecommunication.dto.response.ParticipantResponse;
 import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
 import com.jtalk.livecommunication.dto.response.RoomSnapshotResponse;
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.domain.enums.PresenceStatus;
-import com.jtalk.livecommunication.domain.event.LeaseExpired;
-import com.jtalk.livecommunication.dto.ApiMapper;
-import com.jtalk.livecommunication.domain.model.Participant;
-import com.jtalk.livecommunication.domain.model.AudiencePage;
-import com.jtalk.livecommunication.config.ProblemType;
+import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.LeaseRepository;
 import com.jtalk.livecommunication.repository.PresenceRepository;
-import com.jtalk.livecommunication.repository.RosterRepository;
 import com.jtalk.livecommunication.repository.RoomJoinRepository;
+import com.jtalk.livecommunication.repository.RosterRepository;
 import com.jtalk.livecommunication.repository.StageRepository;
 import com.jtalk.livecommunication.service.ParticipantService;
-import com.jtalk.livecommunication.service.StageService;
 import com.jtalk.livecommunication.service.RoomAccessValidator;
+import com.jtalk.livecommunication.service.StageService;
 import com.jtalk.livecommunication.service.VoiceRoomService;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.runtime.event.annotation.EventListener;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -57,17 +59,37 @@ class ParticipantServiceImpl implements ParticipantService {
         if (join.restoredSeat()) {
             events.announce(roomId, RoomEventType.SPEAKER_RECONNECTED, userId);
         }
-        events.userJoined(roomId, userId);
         StageRepository.MuteState muteState = join.onStage()
                 ? stage.muteState(roomId, userId)
                 : new StageRepository.MuteState(false, false);
         boolean isHostMuted = muteState.hostMuted();
         boolean isSelfMuted = muteState.selfMuted();
         boolean canPublishAudio = join.onStage() && !isHostMuted;
-        return new RoomSessionResponse(mapper.toResponse(room, join.stats()), gateway.serverUrl(),
-                gateway.generateToken(roomId, userId, canPublishAudio, join.joiningProfile()),
-                room.roleOf(userId, join.onStage()), canPublishAudio, join.snapshot().chat().muted(),
-                isSelfMuted, isHostMuted, join.snapshot(), join.moderator());
+
+        String authority = room.isHost(userId) ? "HOST" : (join.moderator() ? "MODERATOR" : "MEMBER");
+        String position = join.onStage()
+                ? "ON_STAGE"
+                : (stage.isQueued(roomId, userId) ? "QUEUED" : "AUDIENCE");
+        Long seatJoinedAt = join.onStage() ? stage.seatJoinedAtMillis(roomId, userId).orElse(null) : null;
+        var profile = join.joiningProfile();
+        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+                authority,
+                position,
+                profile != null ? profile.displayName() : null,
+                profile != null ? profile.avatarUrl() : null,
+                seatJoinedAt);
+
+        return new RoomSessionResponse(
+                mapper.toResponse(room, join.stats()),
+                gateway.serverUrl(),
+                gateway.generateToken(roomId, userId, canPublishAudio, profile, attributes),
+                room.roleOf(userId, join.onStage()),
+                canPublishAudio,
+                join.snapshot().chat().muted(),
+                isSelfMuted,
+                isHostMuted,
+                join.snapshot(),
+                join.moderator());
     }
 
     @Override
@@ -85,7 +107,7 @@ class ParticipantServiceImpl implements ParticipantService {
     }
 
     @Override
-    public void leaveRoom(UUID roomId, UUID userId, @io.micronaut.core.annotation.Nullable UUID successorUserId) {
+    public void leaveRoom(UUID roomId, UUID userId, @Nullable UUID successorUserId) {
         if (isHost(roomId, userId)) {
             rooms.handleHostExit(roomId, userId, successorUserId, false);
             return;
@@ -134,9 +156,9 @@ class ParticipantServiceImpl implements ParticipantService {
     public void kickParticipant(UUID roomId, UUID hostId, UUID targetUserId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireCanKick(room, hostId, targetUserId);
+        gateway.removeParticipant(roomId, targetUserId);
         presence.ban(roomId, targetUserId);
         leaveRoom(roomId, targetUserId);
-        gateway.removeParticipant(roomId, targetUserId);
         log.info("Host {} kicked participant {} from room {}", hostId, targetUserId, roomId);
     }
 
@@ -146,17 +168,28 @@ class ParticipantServiceImpl implements ParticipantService {
         if (room.isEmpty()) {
             return;
         }
+        // Multi-tab / duplicate-login guard: when LiveKit kicks an older session with DUPLICATE_IDENTITY,
+        // the newer session is still connected in LiveKit — ignore the stale disconnect webhook.
+        try {
+            if (gateway.isParticipantConnected(roomId, userId)) {
+                log.debug("Ignoring participant_left for {} in room {}: still connected in LiveKit", userId, roomId);
+                return;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not verify LiveKit connection state for {} in room {}; proceeding with disconnect handling", userId, roomId, e);
+        }
+
         if (room.get().isHost(userId)) {
             dropPresence(roomId, userId);
-            if (leases.createHostLease(roomId)) {
-                log.info("Host {} media dropped in room {}. Starting host grace lease.", userId, roomId);
-                events.announce(roomId, RoomEventType.HOST_RECONNECTING, userId);
-            }
+            leases.createHostLeaseWithExpiry(roomId).ifPresent(expiresAt -> {
+                log.info("Host {} media dropped in room {}. Starting host grace lease until {}.", userId, roomId, expiresAt);
+                events.announceWithExpiry(roomId, RoomEventType.HOST_RECONNECTING, userId, expiresAt);
+            });
         } else if (stage.isOnStage(roomId, userId)) {
-            log.info("Speaker {} media dropped in room {}. Starting the stage grace lease.", userId, roomId);
-            if (leases.create(roomId, userId)) {
-                events.announce(roomId, RoomEventType.SPEAKER_RECONNECTING, userId);
-            }
+            leases.createWithExpiry(roomId, userId).ifPresent(expiresAt -> {
+                log.info("Speaker {} media dropped in room {}. Starting stage grace lease until {}.", userId, roomId, expiresAt);
+                events.announceWithExpiry(roomId, RoomEventType.SPEAKER_RECONNECTING, userId, expiresAt);
+            });
         } else {
             dropPresence(roomId, userId);
             if (stage.cancelInvite(roomId, userId)) {

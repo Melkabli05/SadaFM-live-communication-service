@@ -28,12 +28,6 @@ import java.util.regex.Pattern;
 
 /**
  * Stage state in Redis. Keys share the {@code {roomId}} hash tag so multi-key Lua scripts stay valid on Redis Cluster.
- * <ul>
- *   <li>{@code voiceroom:{id}:stage} - ZSET userId -> seated-at millis (the host is seated at creation)</li>
- *   <li>{@code voiceroom:{id}:hand-queue} - ZSET userId -> raised-at millis (FIFO)</li>
- *   <li>{@code voiceroom:{id}:stage-invites} - ZSET userId -> expires-at millis</li>
- *   <li>{@code voiceroom:{id}:stage-invite:{userId}} - expiring key carrying {@code inviteId|inviterId} for metadata and keyspace expiry events</li>
- * </ul>
  */
 @Singleton
 public class StageRepository extends RedisRepository {
@@ -85,6 +79,27 @@ public class StageRepository extends RedisRepository {
         return redis().zrem(queueKey(roomId), userId.toString()) > 0;
     }
 
+    public boolean isQueued(UUID roomId, UUID userId) {
+        return redis().zscore(queueKey(roomId), userId.toString()) != null;
+    }
+
+    public List<UUID> speakerIds(UUID roomId) {
+        return redis().zrange(stageKey(roomId), 0, -1).stream().map(UUID::fromString).toList();
+    }
+
+    public List<UUID> handQueueIds(UUID roomId) {
+        return redis().zrange(queueKey(roomId), 0, -1).stream().map(UUID::fromString).toList();
+    }
+
+    public List<UUID> pendingInviteUserIds(UUID roomId) {
+        return redis().zrange(invitesKey(roomId), 0, -1).stream().map(UUID::fromString).toList();
+    }
+
+    public Optional<Long> seatJoinedAtMillis(UUID roomId, UUID userId) {
+        Double score = redis().zscore(stageKey(roomId), userId.toString());
+        return score == null ? Optional.empty() : Optional.of(score.longValue());
+    }
+
     /** Atomically takes a free seat (and leaves the queue). Returns false if the stage is full. */
     public boolean tryClaimStageSeat(UUID roomId, UUID userId, int maxSeats) {
         Long result = claimSeatScript.execute(redis(), ScriptOutputType.INTEGER,
@@ -122,7 +137,7 @@ public class StageRepository extends RedisRepository {
         return removedFromZset.toCompletableFuture().join() > 0 || removedKey.toCompletableFuture().join() > 0;
     }
 
-    /** Removes any stale raised hand and pending stage invite for the user (for example when host privileges are transferred to an audience member). */
+    /** Removes any stale raised hand and pending stage invite for the user. */
     public boolean clearStageRequestsForUser(UUID roomId, UUID userId) {
         String id = userId.toString();
         RedisAsyncCommands<String, String> async = connection.async();
@@ -212,7 +227,6 @@ public class StageRepository extends RedisRepository {
                 invitesKey(roomId),
                 Range.create((double) clock.millis(), Double.POSITIVE_INFINITY));
         await(speakers, queue, mods, muted, invites);
-
         List<UUID> speakerIds = speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> queueIds = queue.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> modIds = mods.toCompletableFuture().join().stream().map(UUID::fromString).toList();
@@ -258,7 +272,6 @@ public class StageRepository extends RedisRepository {
                 inviteId = parseUuidOrNull(rawMeta.substring(0, sep));
                 inviterId = parseUuidOrNull(rawMeta.substring(sep + 1));
             } else {
-                // Backward compatibility with legacy keys storing only inviterId
                 inviterId = parseUuidOrNull(rawMeta);
             }
         }

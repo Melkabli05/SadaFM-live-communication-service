@@ -1,12 +1,18 @@
 package com.jtalk.livecommunication.repository;
 
 import com.jtalk.livecommunication.config.VoiceRoomProperties;
+import io.lettuce.core.KeyValue;
 import io.lettuce.core.SetArgs;
 import io.lettuce.core.api.StatefulRedisConnection;
 import jakarta.inject.Singleton;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,13 +33,15 @@ public class LeaseRepository extends RedisRepository {
     private static final Pattern SOLO_PATTERN = Pattern.compile("voiceroom:\\{([0-9a-fA-F-]{36})}:solo");
     private static final Pattern IDLE_WARNING_PATTERN = Pattern.compile("voiceroom:\\{([0-9a-fA-F-]{36})}:idle-warning");
 
+    private final Clock clock;
     private final long ttlSeconds;
     private final long hostLeaseTtlSeconds;
     private final long soloRoomTtlSeconds;
     private final long idleWarningTtlSeconds;
 
-    public LeaseRepository(StatefulRedisConnection<String, String> connection, VoiceRoomProperties properties) {
+    public LeaseRepository(StatefulRedisConnection<String, String> connection, Clock clock, VoiceRoomProperties properties) {
         super(connection);
+        this.clock = clock;
         this.ttlSeconds = properties.leaseTtl().toSeconds();
         this.hostLeaseTtlSeconds = properties.hostLeaseTtl().toSeconds();
         this.soloRoomTtlSeconds = properties.soloRoomTtl().toSeconds();
@@ -45,12 +53,46 @@ public class LeaseRepository extends RedisRepository {
         return "OK".equals(connection.sync().set(key(roomId, userId), "1", SetArgs.Builder.nx().ex(ttlSeconds)));
     }
 
+    /** Creates the speaker lease and returns its exact expiration timestamp if newly created. */
+    public Optional<Instant> createWithExpiry(UUID roomId, UUID userId) {
+        return create(roomId, userId) ? Optional.of(clock.instant().plusSeconds(ttlSeconds)) : Optional.empty();
+    }
+
     public boolean delete(UUID roomId, UUID userId) {
         return connection.sync().del(key(roomId, userId)) > 0;
     }
 
+    public boolean hasLease(UUID roomId, UUID userId) {
+        return connection.sync().exists(key(roomId, userId)) > 0;
+    }
+
+    public Set<UUID> activeSpeakerLeases(UUID roomId, Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> ids = List.copyOf(userIds);
+        List<KeyValue<String, String>> values = connection.sync()
+                .mget(ids.stream().map(id -> key(roomId, id)).toArray(String[]::new));
+        Set<UUID> active = new HashSet<>();
+        for (int i = 0; i < ids.size(); i++) {
+            if (values.get(i).hasValue()) {
+                active.add(ids.get(i));
+            }
+        }
+        return active;
+    }
+
     public boolean createHostLease(UUID roomId) {
         return "OK".equals(connection.sync().set(hostLeaseKey(roomId), "1", SetArgs.Builder.nx().ex(hostLeaseTtlSeconds)));
+    }
+
+    /** Creates the host lease and returns its exact expiration timestamp if newly created. */
+    public Optional<Instant> createHostLeaseWithExpiry(UUID roomId) {
+        return createHostLease(roomId) ? Optional.of(clock.instant().plusSeconds(hostLeaseTtlSeconds)) : Optional.empty();
+    }
+
+    public boolean hasHostLease(UUID roomId) {
+        return connection.sync().exists(hostLeaseKey(roomId)) > 0;
     }
 
     public boolean deleteHostLease(UUID roomId) {

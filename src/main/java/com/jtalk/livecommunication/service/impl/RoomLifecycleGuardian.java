@@ -9,6 +9,7 @@ import com.jtalk.livecommunication.domain.event.SoloRoomExpired;
 import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.LeaseRepository;
 import com.jtalk.livecommunication.repository.PresenceRepository;
+import com.jtalk.livecommunication.repository.StageRepository;
 import com.jtalk.livecommunication.repository.VoiceRoomRepository;
 import io.micronaut.runtime.event.annotation.EventListener;
 import io.micronaut.scheduling.annotation.Scheduled;
@@ -38,6 +39,7 @@ class RoomLifecycleGuardian {
     private final VoiceRoomRepository rooms;
     private final PresenceRepository presence;
     private final LeaseRepository leases;
+    private final StageRepository stage;
     private final LiveKitGateway gateway;
     private final RoomEvents events;
     private final Clock clock;
@@ -83,10 +85,78 @@ class RoomLifecycleGuardian {
         Instant cutoff = clock.instant().minus(RECONCILE_MIN_AGE);
         for (VoiceRoom room : activeRooms) {
             Instant created = room.createdAt();
-            if (created != null && created.isBefore(cutoff) && !liveRooms.contains(room.id())) {
+            if (created == null || !created.isBefore(cutoff)) {
+                continue;
+            }
+            if (!liveRooms.contains(room.id())) {
                 log.info("Reconciliation sweep closing orphaned room {} missing from LiveKit", room.id());
                 voiceRooms.closeRoomIfActive(room.id());
+                continue;
             }
+            reconcileActiveRoomRoster(room);
+        }
+    }
+
+    private void reconcileActiveRoomRoster(VoiceRoom room) {
+        UUID roomId = room.id();
+        Set<UUID> liveIds;
+        try {
+            liveIds = gateway.listParticipantIds(roomId);
+        } catch (RuntimeException e) {
+            log.warn("Skipping roster reconciliation for room {}: could not list LiveKit participants", roomId, e);
+            return;
+        }
+
+        List<UUID> speakers = stage.speakerIds(roomId);
+        Set<UUID> activeSpeakerLeases = leases.activeSpeakerLeases(roomId, speakers);
+        boolean stageChanged = false;
+        for (UUID speakerId : speakers) {
+            if (room.isHost(speakerId) || liveIds.contains(speakerId) || activeSpeakerLeases.contains(speakerId)) {
+                continue;
+            }
+            if (stage.releaseSeatOnly(roomId, speakerId)) {
+                stage.clearUserMuteStates(roomId, speakerId);
+                stageChanged = true;
+                log.info("Sweep evicted ghost speaker {} from room {}", speakerId, roomId);
+            }
+        }
+        if (stageChanged) {
+            events.announceStage(roomId, RoomEventType.STAGE_UPDATED, null);
+        }
+
+        // Self-heal missing host disconnect webhook.
+        boolean hostProtected = leases.hasHostLease(roomId);
+        if (!liveIds.contains(room.hostId()) && !hostProtected) {
+            leases.createHostLeaseWithExpiry(roomId).ifPresent(expiresAt -> {
+                log.info("Sweep started missing host grace lease for {} in room {}", room.hostId(), roomId);
+                events.announceWithExpiry(roomId, RoomEventType.HOST_RECONNECTING, room.hostId(), expiresAt);
+            });
+            hostProtected = true;
+        }
+
+        for (UUID queuedId : stage.handQueueIds(roomId)) {
+            if (!liveIds.contains(queuedId) && !activeSpeakerLeases.contains(queuedId) && stage.removeHandRaise(roomId, queuedId)) {
+                events.announceStage(roomId, RoomEventType.HAND_LOWERED, queuedId);
+            }
+        }
+
+        for (UUID invitedId : stage.pendingInviteUserIds(roomId)) {
+            if (!liveIds.contains(invitedId) && stage.cancelInvite(roomId, invitedId)) {
+                events.announceStage(roomId, RoomEventType.STAGE_INVITE_CANCELLED, invitedId);
+            }
+        }
+
+        for (UUID presentId : presence.presentUserIds(roomId)) {
+            if (liveIds.contains(presentId)) {
+                continue;
+            }
+            if (room.isHost(presentId) && hostProtected) {
+                continue;
+            }
+            if (leases.hasLease(roomId, presentId)) {
+                continue;
+            }
+            presence.removeIfConfirmedOrExpired(roomId, presentId);
         }
     }
 }

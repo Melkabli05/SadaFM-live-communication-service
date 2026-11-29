@@ -17,7 +17,9 @@ import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.net.URI;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 class RoomEvents {
 
     private static final int MAX_REACTIONS_PER_MESSAGE = 24;
+    private static final int MAX_AVATAR_URL_LENGTH = 256;
 
     private static final class Pending {
         final Set<UUID> joined = new LinkedHashSet<>();
@@ -52,34 +55,84 @@ class RoomEvents {
     private final LiveStatsRepository liveStats;
     private final Clock clock;
     private final RoomFeed feed;
+
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Map<UUID, List<ReactionBurst>> reactions = new ConcurrentHashMap<>();
 
+    static Map<String, String> buildParticipantAttributes(
+            String authority,
+            String position,
+            @Nullable String displayName,
+            @Nullable String avatarUrl,
+            @Nullable Long seatJoinedAtMillis) {
+        Map<String, String> attrs = new LinkedHashMap<>();
+        attrs.put("authority", authority);
+        attrs.put("position", position);
+        if (displayName != null && !displayName.isBlank()) {
+            attrs.put("displayName", displayName);
+        }
+        String safeAvatarUrl = sanitizeAvatarUrl(avatarUrl);
+        if (safeAvatarUrl != null) {
+            attrs.put("avatarUrl", safeAvatarUrl);
+        }
+        if (seatJoinedAtMillis != null) {
+            attrs.put("seatJoinedAt", Long.toString(seatJoinedAtMillis));
+        }
+        return Map.copyOf(attrs);
+    }
+
+    @Nullable
+    private static String sanitizeAvatarUrl(@Nullable String avatarUrl) {
+        if (avatarUrl == null) {
+            return null;
+        }
+        String trimmed = avatarUrl.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_AVATAR_URL_LENGTH) {
+            return null;
+        }
+        try {
+            String scheme = URI.create(trimmed).getScheme();
+            return ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) ? trimmed : null;
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
     void announce(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(), null, null, null, null, null, null));
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
+                null, null, null, null, null, null, null));
+    }
+
+    void announceWithExpiry(UUID roomId, RoomEventType type, @Nullable UUID targetUserId, Instant expiresAt) {
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
+                null, null, null, null, null, null, expiresAt));
     }
 
     void announceStage(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
         var at = clock.instant();
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, at, stage.snapshot(roomId), null, null, null, null, null));
-        pending.computeIfAbsent(roomId, id -> new Pending());   // the hallway's card shows who is on stage: tell it with the next batch
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, at,
+                stage.snapshot(roomId), null, null, null, null, null, null));
+        pending.computeIfAbsent(roomId, id -> new Pending());
     }
 
     void announceSettings(UUID roomId, RoomSettings settings) {
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.ROOM_UPDATED, roomId, null, clock.instant(), null, null, null, settings, null, null));
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.ROOM_UPDATED, roomId, null, clock.instant(),
+                null, null, null, settings, null, null, null));
     }
 
     void announceParticipantProfileUpdate(UUID roomId, UUID userId, String avatarUrl) {
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.PARTICIPANT_PROFILE_UPDATED, roomId, userId, clock.instant(), null, null, null, null, 
-                new ParticipantProfileUpdate(userId, avatarUrl), null));
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.PARTICIPANT_PROFILE_UPDATED, roomId, userId, clock.instant(),
+                null, null, null, null, new ParticipantProfileUpdate(userId, avatarUrl), null, null));
     }
 
     void announceCommentPinned(UUID roomId, String commentId) {
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.COMMENT_PINNED, roomId, null, clock.instant(), null, null, null, null, null, commentId));
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.COMMENT_PINNED, roomId, null, clock.instant(),
+                null, null, null, null, null, commentId, null));
     }
 
     void announceCommentUnpinned(UUID roomId, String commentId) {
-        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.COMMENT_UNPINNED, roomId, null, clock.instant(), null, null, null, null, null, commentId));
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.COMMENT_UNPINNED, roomId, null, clock.instant(),
+                null, null, null, null, null, commentId, null));
     }
 
     void userJoined(UUID roomId, UUID userId) {
@@ -112,7 +165,6 @@ class RoomEvents {
         if (changed.isEmpty()) {
             return;
         }
-        // One pipelined read for every room that changed, not one round trip per room.
         Map<UUID, LiveStatsRepository.AudienceStats> stats;
         try {
             stats = liveStats.findWithAudience(changed.keySet());
@@ -127,7 +179,8 @@ class RoomEvents {
             try {
                 gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.PRESENCE_CHANGED, roomId, null, clock.instant(), null,
                         new PresenceChange(live.room().participantCount(), live.audienceCount(),
-                                new ArrayList<>(changes.joined), new ArrayList<>(changes.left)), null, null, null, null));
+                                new ArrayList<>(changes.joined), new ArrayList<>(changes.left)),
+                        null, null, null, null, null));
             } catch (RuntimeException e) {
                 log.warn("Could not announce who came and went in room {}", roomId, e);
             }
@@ -152,7 +205,8 @@ class RoomEvents {
                 continue;
             }
             try {
-                gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.REACTIONS, roomId, null, clock.instant(), null, null, bursts, null, null, null));
+                gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.REACTIONS, roomId, null, clock.instant(),
+                        null, null, bursts, null, null, null, null));
             } catch (RuntimeException e) {
                 log.warn("Could not announce reactions in room {}", roomId, e);
             }

@@ -1,31 +1,33 @@
 package com.jtalk.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.dto.request.CreateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.request.UpdateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.UserLivePresenceResponse;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
+import com.jtalk.livecommunication.config.ProblemType;
+import com.jtalk.livecommunication.config.TextSanitizer;
 import com.jtalk.livecommunication.domain.entity.VoiceRoom;
 import com.jtalk.livecommunication.domain.enums.ParticipantRole;
 import com.jtalk.livecommunication.domain.enums.RoomEventType;
 import com.jtalk.livecommunication.domain.enums.VoiceRoomStatus;
 import com.jtalk.livecommunication.domain.event.VoiceRoomClosed;
-import com.jtalk.livecommunication.dto.ApiMapper;
+import com.jtalk.livecommunication.domain.model.ParticipantPreview;
 import com.jtalk.livecommunication.domain.model.RoomLiveStats;
 import com.jtalk.livecommunication.domain.model.RoomSettings;
 import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
+import com.jtalk.livecommunication.dto.ApiMapper;
+import com.jtalk.livecommunication.dto.request.CreateVoiceRoomRequest;
+import com.jtalk.livecommunication.dto.request.UpdateVoiceRoomRequest;
+import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
+import com.jtalk.livecommunication.dto.response.UserLivePresenceResponse;
+import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
+import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.LeaseRepository;
 import com.jtalk.livecommunication.repository.LiveStatsRepository;
 import com.jtalk.livecommunication.repository.PresenceRepository;
 import com.jtalk.livecommunication.repository.RosterRepository;
+import com.jtalk.livecommunication.repository.SpeakerProfileRepository;
 import com.jtalk.livecommunication.repository.StageRepository;
 import com.jtalk.livecommunication.repository.VoiceRoomRepository;
+import com.jtalk.livecommunication.service.RoomAccessValidator;
 import com.jtalk.livecommunication.service.RoomFeed;
 import com.jtalk.livecommunication.service.VoiceRoomService;
-import com.jtalk.livecommunication.service.RoomAccessValidator;
-import com.jtalk.livecommunication.config.ProblemType;
-import com.jtalk.livecommunication.config.TextSanitizer;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
 import io.micronaut.cache.CacheManager;
 import io.micronaut.cache.annotation.CacheInvalidate;
 import io.micronaut.cache.annotation.Cacheable;
@@ -38,10 +40,7 @@ import io.micronaut.data.model.Sort;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
-import org.zalando.problem.ThrowableProblem;
 import lombok.extern.slf4j.Slf4j;
-
-import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_PAGE_SIZE;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -51,17 +50,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_PAGE_SIZE;
+
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
 class VoiceRoomServiceImpl implements VoiceRoomService {
 
-    private static final String FEED_CACHE = "active-rooms-feed";
-    private static final String EXPANDED_FEED_CACHE = "active-rooms-feed-expanded";
+    private static final String FEED_CACHE = "room-feed";
+    private static final String EXPANDED_FEED_CACHE = "room-feed-expanded";
     private static final String ACTIVE_ROOM_IDS_CACHE = "active-room-ids";
-
     @SuppressWarnings("unchecked")
-    private static final Class<CursoredPage<VoiceRoomResponse>> FEED_PAGE = (Class<CursoredPage<VoiceRoomResponse>>) (Class<?>) CursoredPage.class;
+    private static final Class<CursoredPage<VoiceRoomResponse>> FEED_PAGE =
+            (Class<CursoredPage<VoiceRoomResponse>>) (Class<?>) CursoredPage.class;
     @SuppressWarnings("unchecked")
     private static final Class<List<UUID>> ROOM_ID_LIST = (Class<List<UUID>>) (Class<?>) List.class;
     private static final Sort NEWEST_FIRST = Sort.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
@@ -72,6 +73,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final PresenceRepository presence;
     private final LeaseRepository leases;
     private final RosterRepository roster;
+    private final SpeakerProfileRepository speakerProfiles;
     private final SpeakerProfileExpander speakerExpander;
     private final LiveKitGateway gateway;
     private final ApplicationEventPublisher<VoiceRoomClosed> closedEvents;
@@ -87,7 +89,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
     public RoomSessionResponse createRoom(UUID hostId, CreateVoiceRoomRequest request) {
         return rooms.findFirstByHostIdAndStatus(hostId, VoiceRoomStatus.ACTIVE)
-                .map(existing -> rejoin(existing, hostId))   // a host runs one room at a time
+                .map(existing -> rejoin(existing, hostId))
                 .orElseGet(() -> open(hostId, request));
     }
 
@@ -106,12 +108,19 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             stage.initializeStage(saved.id(), hostId);
             leases.refreshSoloTimer(saved.id());
         } catch (RuntimeException e) {
-            rooms.deleteById(saved.id());   // never leave an open room whose media room or stage does not exist
+            rooms.deleteById(saved.id());
             throw e;
         }
-        String token = gateway.generateToken(saved.id(), hostId, true);
+        ParticipantPreview hostPreview = loadProfilePreview(hostId);
+        Long seatJoinedAt = stage.seatJoinedAtMillis(saved.id(), hostId).orElse(null);
+        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+                "HOST",
+                "ON_STAGE",
+                hostPreview != null ? hostPreview.displayName() : null,
+                hostPreview != null ? hostPreview.avatarUrl() : null,
+                seatJoinedAt);
+        String token = gateway.generateToken(saved.id(), hostId, true, hostPreview, attributes);
         log.info("Created voice room {} hosted by {}", saved.id(), hostId);
-        // A new room has nobody in it but the host on the stage, so there is nothing to read from Redis.
         VoiceRoomResponse opened = mapper.toResponse(saved, new RoomLiveStats(List.of(hostId), 0, 0));
         feed.opened(opened);
         return new RoomSessionResponse(opened, gateway.serverUrl(), token, ParticipantRole.HOST, true, false, null);
@@ -200,11 +209,6 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         return cleaned;
     }
 
-    /**
-     * The transaction covers only the database write. Everything else (clearing Redis state, deleting the LiveKit room) is {@link RoomClosure},
-     * after the commit and off the request: no network call holds a database connection, nothing runs if the write rolls back, and the
-     * host's answer waits for none of it.
-     */
     @Override
     @Transactional
     @CacheInvalidate(value = "room-metadata", parameters = "roomId")
@@ -215,7 +219,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         VoiceRoom room = loadForUpdate(roomId);
         access.requireHost(room, requesterId, "close this room");
         if (rooms.closeIfActive(roomId) == 0) {
-            throw ProblemType.VOICE_ROOM_NOT_FOUND.because("Voice room " + roomId + " does not exist or is closed");   // closed a moment ago by someone else
+            throw ProblemType.VOICE_ROOM_NOT_FOUND.because("Voice room " + roomId + " does not exist or is closed");
         }
         closedEvents.publishEvent(new VoiceRoomClosed(roomId));
         log.info("Closed voice room {} by host {}", roomId, requesterId);
@@ -233,10 +237,11 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     public void handOverRoom(UUID roomId, UUID fromHostId, UUID toUserId) {
         VoiceRoom room = loadForUpdate(roomId);
         if (!room.isHost(fromHostId)) {
-            return;   // already handed over, by another instance hearing the same announcement
+            return;
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
+        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
         feed.updated(toResponse(saved));
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
         if (clearedRequests) {
@@ -255,13 +260,15 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         }
         VoiceRoom room = loadForUpdate(roomId);
         access.requireHost(room, currentHostId, "transfer host role");
-        // Verify the target is actually in the room (in the roster)
         boolean targetPresent = roster.read(roomId).present().contains(toUserId);
         if (!targetPresent) {
             throw ProblemType.NOT_A_PARTICIPANT.because("User " + toUserId + " is not in this room");
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
+        gateway.updateParticipantAttributes(roomId, currentHostId,
+                Map.of("authority", stage.isModerator(roomId, currentHostId) ? "MODERATOR" : "MEMBER"));
+        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
         VoiceRoomResponse updated = toResponse(saved);
         feed.updated(updated);
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
@@ -337,8 +344,16 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 boolean clearedRequests = stage.clearStageRequestsForUser(roomId, nextHostId);
                 if (!outcome.nextHostWasOnStage()) {
                     stage.clearUserMuteStates(roomId, nextHostId);
-                    gateway.setPublishPermission(roomId, nextHostId, true);
                 }
+                Long seatJoinedAt = stage.seatJoinedAtMillis(roomId, nextHostId).orElseGet(System::currentTimeMillis);
+                gateway.updateParticipantState(
+                        roomId,
+                        nextHostId,
+                        !outcome.nextHostWasOnStage() ? true : null,
+                        Map.of(
+                                "authority", "HOST",
+                                "position", "ON_STAGE",
+                                "seatJoinedAt", Long.toString(seatJoinedAt)));
                 if (!abruptExpiry) {
                     gateway.removeParticipant(roomId, hostId);
                 }
@@ -365,21 +380,11 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         handleHostExit(roomId, maybeRoom.get().hostId(), null, true);
     }
 
-    /**
-     * The one cached lookup behind both {@link #findActiveRoom} and {@link #getRequiredActiveRoom}: a room is read from PostgreSQL at most
-     * once per cache lifetime, however many requests and LiveKit webhooks ask. "No such room" is cached too, because when a room closes
-     * LiveKit sends a webhook for every participant, and each would otherwise be a query for a row that is not there. Closing or editing a
-     * room evicts it ({@code @CacheInvalidate}), and a room that exists is always found: ids are never reused.
-     */
     @Cacheable(value = "room-metadata", atomic = true)
     RoomLookup lookupActiveRoom(UUID roomId) {
         return new RoomLookup(rooms.findByIdAndStatus(roomId, VoiceRoomStatus.ACTIVE).orElse(null));
     }
 
-    /**
-     * What the cache holds: the room, or nothing. A holder rather than an {@code Optional} because the cache never stores a null, and
-     * because it hands a cached {@code Optional} back wrapped in another one.
-     */
     record RoomLookup(@Nullable VoiceRoom room) {
         Optional<VoiceRoom> asOptional() {
             return Optional.ofNullable(room);
@@ -396,7 +401,6 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         return required(lookupActiveRoom(roomId).asOptional(), roomId);
     }
 
-    /** For a write: straight from PostgreSQL, never the cache, because the whole row is written back and a stale copy would undo a change. */
     private VoiceRoom loadForUpdate(UUID roomId) {
         return required(rooms.findByIdAndStatus(roomId, VoiceRoomStatus.ACTIVE), roomId);
     }
@@ -417,10 +421,29 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 ? stage.muteState(room.id(), userId)
                 : new StageRepository.MuteState(false, false);
         boolean canPublish = onStage && !mute.hostMuted();
-        return new RoomSessionResponse(mapper.toResponse(room, live.stats()), gateway.serverUrl(),
-                gateway.generateToken(room.id(), userId, canPublish),
+        String authority = room.isHost(userId) ? "HOST" : (isModerator ? "MODERATOR" : "MEMBER");
+        String position = onStage
+                ? "ON_STAGE"
+                : (stage.isQueued(room.id(), userId) ? "QUEUED" : "AUDIENCE");
+        Long seatJoinedAt = onStage ? stage.seatJoinedAtMillis(room.id(), userId).orElse(null) : null;
+        ParticipantPreview profile = loadProfilePreview(userId);
+        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+                authority,
+                position,
+                profile != null ? profile.displayName() : null,
+                profile != null ? profile.avatarUrl() : null,
+                seatJoinedAt);
+        return new RoomSessionResponse(
+                mapper.toResponse(room, live.stats()),
+                gateway.serverUrl(),
+                gateway.generateToken(room.id(), userId, canPublish, profile, attributes),
                 room.roleOf(userId, onStage),
-                canPublish, live.chatMuted(), mute.selfMuted(), mute.hostMuted(), null, isModerator);
+                canPublish,
+                live.chatMuted(),
+                mute.selfMuted(),
+                mute.hostMuted(),
+                null,
+                isModerator);
     }
 
     @Override
@@ -439,6 +462,15 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         return distinct.stream()
                 .map(id -> new UserLivePresenceResponse(id, active.containsKey(id), active.get(id)))
                 .toList();
+    }
+
+    @Nullable
+    private ParticipantPreview loadProfilePreview(UUID userId) {
+        RoomSpeakerSummary summary = speakerProfiles.findSummaries(List.of(userId)).get(userId);
+        if (summary == null) {
+            return null;
+        }
+        return new ParticipantPreview(summary.id(), summary.displayName(), summary.avatarUrl(), summary.nativeLanguage(), false);
     }
 
     private VoiceRoomResponse toResponse(VoiceRoom room) {

@@ -1,11 +1,10 @@
 package com.jtalk.livecommunication.integration.impl;
 
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
-
 import com.jtalk.livecommunication.config.LiveKitConfig;
-import com.jtalk.livecommunication.domain.model.ChatEvent;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
 import com.jtalk.livecommunication.config.ProblemType;
+import com.jtalk.livecommunication.domain.model.ChatEvent;
+import com.jtalk.livecommunication.domain.model.ParticipantPreview;
+import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
 import com.jtalk.livecommunication.integration.LiveKitGateway;
 import io.livekit.server.AccessToken;
 import io.livekit.server.CanPublish;
@@ -13,16 +12,19 @@ import io.livekit.server.CanPublishData;
 import io.livekit.server.CanPublishSources;
 import io.livekit.server.CanSubscribe;
 import io.livekit.server.CanUpdateOwnMetadata;
+import io.livekit.server.Hidden;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
 import io.livekit.server.RoomServiceClient;
 import io.livekit.server.ServerError;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpStatus;
-import io.micronaut.serde.ObjectMapper;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.Async;
+import io.micronaut.serde.ObjectMapper;
 import jakarta.inject.Singleton;
 import livekit.LivekitModels.DataPacket;
+import livekit.LivekitModels.ParticipantInfo;
 import livekit.LivekitModels.ParticipantPermission;
 import livekit.LivekitModels.TrackInfo;
 import livekit.LivekitModels.TrackSource;
@@ -33,9 +35,12 @@ import retrofit2.Response;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -72,7 +77,7 @@ class LiveKitGatewayImpl implements LiveKitGateway {
         if (response == null || response.body() == null) {
             return Set.of();
         }
-        Set<UUID> ids = new java.util.HashSet<>();
+        Set<UUID> ids = new HashSet<>();
         for (livekit.LivekitModels.Room room : response.body()) {
             try {
                 ids.add(UUID.fromString(room.getName()));
@@ -81,6 +86,34 @@ class LiveKitGatewayImpl implements LiveKitGateway {
             }
         }
         return Set.copyOf(ids);
+    }
+
+    @Override
+    public Set<UUID> listParticipantIds(UUID roomId) {
+        var response = execute(roomService.listParticipants(roomId.toString()), "list participants");
+        if (response == null || !response.isSuccessful() || response.body() == null) {
+            return Set.of();
+        }
+        Set<UUID> ids = new HashSet<>();
+        for (ParticipantInfo info : response.body()) {
+            if (info.getState() == ParticipantInfo.State.DISCONNECTED) {
+                continue;
+            }
+            try {
+                ids.add(UUID.fromString(info.getIdentity()));
+            } catch (IllegalArgumentException _) {
+                // Ignore non-UUID identities.
+            }
+        }
+        return Set.copyOf(ids);
+    }
+
+    @Override
+    public boolean isParticipantConnected(UUID roomId, UUID userId) {
+        var response = execute(roomService.getParticipant(roomId.toString(), userId.toString()), "get participant");
+        return response.isSuccessful()
+                && response.body() != null
+                && response.body().getState() != ParticipantInfo.State.DISCONNECTED;
     }
 
     @Override
@@ -95,27 +128,47 @@ class LiveKitGatewayImpl implements LiveKitGateway {
 
     @Override
     public String generateToken(UUID roomId, UUID userId, boolean canPublish) {
-        return token(roomId.toString(), userId, canPublish, null);
+        return token(roomId.toString(), userId, canPublish, null, Map.of());
     }
 
     @Override
-    public String generateToken(UUID roomId, UUID userId, boolean canPublish, ParticipantPreview profile) {
-        return token(roomId.toString(), userId, canPublish, profile);
+    public String generateToken(UUID roomId, UUID userId, boolean canPublish, @Nullable ParticipantPreview profile) {
+        return token(roomId.toString(), userId, canPublish, profile, Map.of());
+    }
+
+    @Override
+    public String generateToken(UUID roomId, UUID userId, boolean canPublish,
+                                @Nullable ParticipantPreview profile, Map<String, String> attributes) {
+        return token(roomId.toString(), userId, canPublish, profile, attributes);
     }
 
     @Override
     public void setPublishPermission(UUID roomId, UUID userId, boolean canPublish) {
-        // The media server enforces this, not the client: a speaker may publish a microphone and nothing else (no camera or screen
-        // share into an audio room), and nobody may write to the data channel: room events are sent by this service alone.
-        var permission = ParticipantPermission.newBuilder()
-                .setCanSubscribe(true)
-                .setCanPublish(canPublish)
-                .addAllCanPublishSources(canPublish ? List.of(TrackSource.MICROPHONE) : List.of())
-                .setCanPublishData(false)
-                .build();
-        // 404 = participant not connected right now; the permission then applies via the token issued on join.
-        execute(roomService.updateParticipant(roomId.toString(), userId.toString(), null, null, permission),
-                "update participant permission");
+        updateParticipantState(roomId, userId, canPublish, Map.of());
+    }
+
+    @Override
+    public void updateParticipantState(UUID roomId, UUID userId, @Nullable Boolean canPublish, Map<String, String> attributes) {
+        ParticipantPermission permission = null;
+        if (canPublish != null) {
+            // The media server enforces this, not the client: a speaker may publish a microphone and nothing else,
+            // nobody may write to the data channel, and nobody is hidden from the room roster.
+            permission = ParticipantPermission.newBuilder()
+                    .setCanSubscribe(true)
+                    .setCanPublish(canPublish)
+                    .addAllCanPublishSources(canPublish ? List.of(TrackSource.MICROPHONE) : List.of())
+                    .setCanPublishData(false)
+                    .setCanUpdateMetadata(false)
+                    .setHidden(false)
+                    .build();
+        }
+        Map<String, String> attrs = attributes.isEmpty() ? null : attributes;
+        if (permission == null && attrs == null) {
+            return;
+        }
+        // 404 = participant not connected right now; permissions/attributes apply via the token on next join.
+        execute(roomService.updateParticipant(roomId.toString(), userId.toString(), null, null, permission, attrs),
+                "update participant state");
     }
 
     @Override
@@ -148,8 +201,7 @@ class LiveKitGatewayImpl implements LiveKitGateway {
 
     /**
      * Runs on its own thread: a room event is a hint that is allowed to fail, so the person whose action caused it should not wait for a
-     * round trip to the media server (a stage change used to cost the request one more LiveKit call). Each event carries the state it
-     * announces and a timestamp, so clients keep the newest if two arrive out of order.
+     * round trip to the media server. Each event carries the state it announces and a timestamp, so clients keep the newest if two arrive out of order.
      */
     @Override
     @Async(TaskExecutors.VIRTUAL)
@@ -181,20 +233,28 @@ class LiveKitGatewayImpl implements LiveKitGateway {
         }
     }
 
-    private String token(String roomName, UUID userId, boolean canPublish, ParticipantPreview profile) {
+    private String token(String roomName, UUID userId, boolean canPublish,
+                         @Nullable ParticipantPreview profile, Map<String, String> attributes) {
         var token = new AccessToken(properties.apiKey(), properties.apiSecret());
         token.setIdentity(userId.toString());
         token.setExpiration(Date.from(clock.instant().plus(properties.tokenTtl())));
         if (profile != null && profile.displayName() != null) {
             token.setName(profile.displayName());
-            token.setMetadata(new String(toJson(profile), java.nio.charset.StandardCharsets.UTF_8));
+            token.setMetadata(new String(toJson(profile), StandardCharsets.UTF_8));
         }
-        // Enforced by the media server whatever a modified client does with the token: listeners cannot publish at all, speakers only a
-        // microphone, no one can write to the data channel (room events are sent by this service alone, so a client cannot fake one), and
-        // no one can change their own metadata (LiveKit's default too, stated so that it stays true if that default ever changes).
+        if (attributes != null && !attributes.isEmpty()) {
+            attributes.forEach((key, value) -> {
+                if (key != null && value != null && !value.isEmpty()) {
+                    token.getAttributes().put(key, value);
+                }
+            });
+        }
+        // Enforced by the media server whatever a modified client does with the token:
+        // Hidden(false) guarantees the participant is visible in room.remoteParticipants on every connected client.
         token.addGrants(
                 new RoomJoin(true),
                 new RoomName(roomName),
+                new Hidden(false),
                 new CanSubscribe(true),
                 new CanPublish(canPublish),
                 new CanPublishSources(canPublish ? List.of(MICROPHONE_SOURCE) : List.of()),

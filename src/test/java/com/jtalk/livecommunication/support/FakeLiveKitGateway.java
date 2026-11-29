@@ -7,7 +7,9 @@ import io.micronaut.context.annotation.Replaces;
 import jakarta.inject.Singleton;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Stands in for LiveKit in tests: records what the application asked the media server to do. */
@@ -26,8 +28,10 @@ public class FakeLiveKitGateway implements LiveKitGateway {
 
     /** When set, {@link #createRoom} fails with it, to test what happens if the media server is down. */
     public volatile RuntimeException createRoomFailure;
+
     /** While set, deleting a room waits for it to be counted down: a media server that is slow to answer. */
     public volatile java.util.concurrent.CountDownLatch deleteRoomGate;
+
     public final List<RoomRealtimeEvent> events = new CopyOnWriteArrayList<>();
     public final List<RoomRealtimeEvent> presenceEvents = new CopyOnWriteArrayList<>();
     public final List<com.jtalk.livecommunication.domain.model.ChatEvent> chatEvents = new CopyOnWriteArrayList<>();
@@ -37,6 +41,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public final List<SubscriptionChange> subscriptionChanges = new CopyOnWriteArrayList<>();
     public final List<Removal> mutes = new CopyOnWriteArrayList<>();
     public final List<Removal> removals = new CopyOnWriteArrayList<>();
+    public final Set<Removal> connectedParticipants = ConcurrentHashMap.newKeySet();
 
     public void reset() {
         createRoomFailure = null;
@@ -50,6 +55,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
         subscriptionChanges.clear();
         removals.clear();
         mutes.clear();
+        connectedParticipants.clear();
     }
 
     @Override
@@ -71,6 +77,19 @@ public class FakeLiveKitGateway implements LiveKitGateway {
             }
         }
         closedRooms.add(roomId);
+    }
+
+    @Override
+    public boolean isParticipantConnected(UUID roomId, UUID userId) {
+        return connectedParticipants.contains(new Removal(roomId, userId));
+    }
+
+    @Override
+    public Set<UUID> listParticipantIds(UUID roomId) {
+        return connectedParticipants.stream()
+                .filter(entry -> entry.roomId().equals(roomId))
+                .map(Removal::userId)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     public static final String SERVER_URL = "wss://livekit.test";
@@ -105,6 +124,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
 
     @Override
     public void removeParticipant(UUID roomId, UUID userId) {
+        connectedParticipants.remove(new Removal(roomId, userId));
         removals.add(new Removal(roomId, userId));
     }
 

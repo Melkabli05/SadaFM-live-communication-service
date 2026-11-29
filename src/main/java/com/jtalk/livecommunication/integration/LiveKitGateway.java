@@ -1,12 +1,13 @@
 package com.jtalk.livecommunication.integration;
 
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
-
 import com.jtalk.livecommunication.domain.model.ChatEvent;
+import com.jtalk.livecommunication.domain.model.ParticipantPreview;
 import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
 import io.micronaut.core.annotation.NonNull;
+import io.micronaut.core.annotation.Nullable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,17 +27,48 @@ public interface LiveKitGateway {
         return Set.of();
     }
 
+    /** Returns the UUIDs of participants currently connected in the given LiveKit room. */
+    default Set<UUID> listParticipantIds(@NonNull UUID roomId) {
+        return Set.of();
+    }
+
+    /** True if LiveKit currently reports this participant as connected (not DISCONNECTED / 404). */
+    default boolean isParticipantConnected(@NonNull UUID roomId, @NonNull UUID userId) {
+        return false;
+    }
+
     /** The websocket URL clients connect to with a token from {@link #generateToken}. */
     String serverUrl();
 
     String generateToken(@NonNull UUID roomId, @NonNull UUID userId, boolean canPublish);
 
-    default String generateToken(@NonNull UUID roomId, @NonNull UUID userId, boolean canPublish, ParticipantPreview profile) {
+    default String generateToken(@NonNull UUID roomId, @NonNull UUID userId, boolean canPublish,
+                                 @Nullable ParticipantPreview profile) {
         return generateToken(roomId, userId, canPublish);
+    }
+
+    default String generateToken(@NonNull UUID roomId, @NonNull UUID userId, boolean canPublish,
+                                 @Nullable ParticipantPreview profile,
+                                 @NonNull Map<String, String> attributes) {
+        return generateToken(roomId, userId, canPublish, profile);
     }
 
     /** Grants or revokes publish rights of a participant that is already connected. Idempotent. */
     void setPublishPermission(@NonNull UUID roomId, @NonNull UUID userId, boolean canPublish);
+
+    /** Atomically updates publish permission (if non-null) and server-authoritative participant attributes. */
+    default void updateParticipantState(@NonNull UUID roomId, @NonNull UUID userId,
+                                        @Nullable Boolean canPublish,
+                                        @NonNull Map<String, String> attributes) {
+        if (canPublish != null) {
+            setPublishPermission(roomId, userId, canPublish);
+        }
+    }
+
+    default void updateParticipantAttributes(@NonNull UUID roomId, @NonNull UUID userId,
+                                             @NonNull Map<String, String> attributes) {
+        updateParticipantState(roomId, userId, null, attributes);
+    }
 
     /**
      * Mutes the participant's published microphone on the media server, so it stops reaching everyone at once. They can unmute

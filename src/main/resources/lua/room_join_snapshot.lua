@@ -3,6 +3,7 @@
 local userId = ARGV[4]
 local host = ARGV[5] == 'true'
 local entering = ARGV[10] == 'true'
+
 if redis.call('SISMEMBER', KEYS[7], userId) == 1 then
   return {-1}
 end
@@ -17,8 +18,6 @@ end
 local onStage = redis.call('ZSCORE', KEYS[2], userId)
 local entry = onStage and 1 or 0
 if entering then
-  redis.call('ZADD', KEYS[1], 'GT', ARGV[7], userId)
-  redis.call('EXPIRE', KEYS[1], ARGV[8])
   if onStage then
     entry = entry + redis.call('DEL', KEYS[8])
   elseif host and redis.call('ZCARD', KEYS[2]) < tonumber(ARGV[9]) then

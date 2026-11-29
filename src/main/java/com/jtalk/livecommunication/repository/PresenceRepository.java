@@ -5,6 +5,7 @@ import io.lettuce.core.Limit;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ZAddArgs;
+import io.lettuce.core.KeyValue;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.async.RedisAsyncCommands;
 import jakarta.inject.Singleton;
@@ -60,6 +61,25 @@ public class PresenceRepository extends RedisRepository {
         return removed.toCompletableFuture().join() > 0;
     }
 
+    /**
+     * Removes a stale entry if LiveKit already confirmed them earlier (score == CONNECTED) or their join-pending timeout elapsed,
+     * avoiding evicting someone mid-WebRTC handshake.
+     */
+    public boolean removeIfConfirmedOrExpired(UUID roomId, UUID userId) {
+        Double score = connection.sync().zscore(key(roomId), userId.toString());
+        if (score == null) {
+            return false;
+        }
+        if (score >= CONNECTED || score < freshnessCutoff().toEpochMilli()) {
+            return remove(roomId, userId);
+        }
+        return false;
+    }
+
+    public List<UUID> presentUserIds(UUID roomId) {
+        return connection.sync().zrange(key(roomId), 0, -1).stream().map(UUID::fromString).toList();
+    }
+
     public boolean isPresent(UUID roomId, UUID userId) {
         Double lastSeen = connection.sync().zscore(key(roomId), userId.toString());
         return lastSeen != null && lastSeen >= freshnessCutoff().toEpochMilli();
@@ -80,7 +100,6 @@ public class PresenceRepository extends RedisRepository {
             pending.put(roomId, redis.zrevrangebyscore(key(roomId), active, limit));
         }
         await(pending.values().toArray(RedisFuture[]::new));
-
         Map<UUID, List<UUID>> result = new LinkedHashMap<>();
         pending.forEach((roomId, future) -> result.put(roomId,
                 future.toCompletableFuture().join().stream().map(UUID::fromString).toList()));
@@ -88,69 +107,78 @@ public class PresenceRepository extends RedisRepository {
     }
 
     /**
-     * Finds the first active room {@code userId} is currently present in, using the O(1) {@code voiceroom:user-room} index first
-     * and falling back to a pipelined scan across {@code activeRoomIds} if the user has not yet been indexed.
+     * Finds the first open room (from {@code openRoomIds}) in which {@code userId} is currently present.
      */
-    public Optional<UUID> findActiveRoomForUser(Collection<UUID> activeRoomIds, UUID userId) {
-        if (activeRoomIds.isEmpty()) {
+    public Optional<UUID> findActiveRoomForUser(Collection<UUID> openRoomIds, UUID userId) {
+        if (openRoomIds.isEmpty()) {
             return Optional.empty();
         }
-        String mapped = connection.sync().hget(USER_ROOM_KEY, userId.toString());
-        if (mapped != null) {
-            UUID indexedRoomId = UUID.fromString(mapped);
-            if (activeRoomIds.contains(indexedRoomId) && isPresent(indexedRoomId, userId)) {
-                return Optional.of(indexedRoomId);
+        String uid = userId.toString();
+        String candidate = connection.sync().hget(USER_ROOM_KEY, uid);
+        if (candidate != null) {
+            UUID roomId = UUID.fromString(candidate);
+            if (openRoomIds.contains(roomId) && isPresent(roomId, userId)) {
+                return Optional.of(roomId);
             }
         }
-        String member = userId.toString();
-        long cutoff = freshnessCutoff().toEpochMilli();
+        double cutoff = freshnessCutoff().toEpochMilli();
         RedisAsyncCommands<String, String> redis = connection.async();
-        Map<UUID, RedisFuture<Double>> pending = new LinkedHashMap<>();
-        for (UUID roomId : activeRoomIds) {
-            pending.put(roomId, redis.zscore(key(roomId), member));
+        Map<UUID, RedisFuture<Double>> checks = new LinkedHashMap<>();
+        for (UUID roomId : openRoomIds) {
+            checks.put(roomId, redis.zscore(key(roomId), uid));
         }
-        await(pending.values().toArray(RedisFuture[]::new));
-        return pending.entrySet().stream()
-                .filter(entry -> {
-                    Double score = entry.getValue().toCompletableFuture().join();
-                    return score != null && score >= cutoff;
-                })
-                .map(Map.Entry::getKey)
-                .findFirst();
+        await(checks.values().toArray(RedisFuture[]::new));
+        for (Map.Entry<UUID, RedisFuture<Double>> entry : checks.entrySet()) {
+            Double score = entry.getValue().toCompletableFuture().join();
+            if (score != null && score >= cutoff) {
+                return Optional.of(entry.getKey());
+            }
+        }
+        return Optional.empty();
     }
 
     /**
-     * Finds the active room (if any) each requested user is currently present in, in one pipelined Redis round trip.
+     * Batch-looks up which active room each user in {@code userIds} is currently in.
      */
-    public Map<UUID, UUID> findActiveRoomsForUsers(Collection<UUID> activeRoomIds, Collection<UUID> userIds) {
-        if (activeRoomIds.isEmpty() || userIds.isEmpty()) {
+    public Map<UUID, UUID> findActiveRoomsForUsers(Collection<UUID> openRoomIds, Collection<UUID> userIds) {
+        if (openRoomIds.isEmpty() || userIds.isEmpty()) {
             return Map.of();
         }
+        Set<UUID> openSet = new HashSet<>(openRoomIds);
         List<UUID> distinctUsers = userIds.stream().distinct().toList();
-        String[] members = distinctUsers.stream().map(UUID::toString).toArray(String[]::new);
-        long cutoff = freshnessCutoff().toEpochMilli();
-
+        List<KeyValue<String, String>> candidates = connection.sync()
+                .hmget(USER_ROOM_KEY, distinctUsers.stream().map(UUID::toString).toArray(String[]::new));
         RedisAsyncCommands<String, String> redis = connection.async();
-        Map<UUID, RedisFuture<List<Double>>> pending = new LinkedHashMap<>();
-        for (UUID roomId : activeRoomIds) {
-            pending.put(roomId, redis.zmscore(key(roomId), members));
+        Map<UUID, UUID> candidateRoomByUser = new LinkedHashMap<>();
+        Map<UUID, RedisFuture<Double>> freshnessChecks = new LinkedHashMap<>();
+        for (int i = 0; i < distinctUsers.size(); i++) {
+            KeyValue<String, String> kv = candidates.get(i);
+            if (!kv.hasValue()) {
+                continue;
+            }
+            UUID roomId = UUID.fromString(kv.getValue());
+            if (!openSet.contains(roomId)) {
+                continue;
+            }
+            UUID uid = distinctUsers.get(i);
+            candidateRoomByUser.put(uid, roomId);
+            freshnessChecks.put(uid, redis.zscore(key(roomId), uid.toString()));
         }
-        await(pending.values().toArray(RedisFuture[]::new));
-
+        if (freshnessChecks.isEmpty()) {
+            return Map.of();
+        }
+        await(freshnessChecks.values().toArray(RedisFuture[]::new));
+        double cutoff = freshnessCutoff().toEpochMilli();
         Map<UUID, UUID> result = new LinkedHashMap<>();
-        pending.forEach((roomId, future) -> {
-            List<Double> scores = future.toCompletableFuture().join();
-            for (int i = 0; i < distinctUsers.size() && i < scores.size(); i++) {
-                Double score = scores.get(i);
-                if (score != null && score >= cutoff) {
-                    result.putIfAbsent(distinctUsers.get(i), roomId);
-                }
+        freshnessChecks.forEach((uid, future) -> {
+            Double score = future.toCompletableFuture().join();
+            if (score != null && score >= cutoff) {
+                result.put(uid, candidateRoomByUser.get(uid));
             }
         });
         return result;
     }
 
-    /** Bars a kicked user from joining this room again. */
     public void ban(UUID roomId, UUID userId) {
         RedisAsyncCommands<String, String> redis = connection.async();
         await(redis.sadd(bannedKey(roomId), userId.toString()), redis.expire(bannedKey(roomId), ttlSeconds));
