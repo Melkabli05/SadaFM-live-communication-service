@@ -1,12 +1,12 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.support.ApiTestBase;
-import com.jtalk.livecommunication.support.FakeLiveKitGateway.PermissionChange;
-import com.jtalk.livecommunication.support.FakeLiveKitGateway.Removal;
-import com.jtalk.livecommunication.support.FakeLiveKitGateway.SubscriptionChange;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway.PermissionChange;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway.Removal;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway.SubscriptionChange;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;

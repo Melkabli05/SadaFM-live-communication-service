@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.support;
+package com.sadafm.livecommunication.support;
 
-import com.jtalk.livecommunication.repository.VoiceRoomRepository;
+import com.sadafm.livecommunication.repository.VoiceRoomRepository;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -167,7 +167,7 @@ public abstract class ApiTestBase implements TestPropertyProvider {
         assertEquals("application/problem+json", ex.getResponse().getContentType().orElseThrow().toString());
         Map<String, Object> problem = ex.getResponse().getBody(MAP).orElseThrow();
         if (code != null) {
-            assertEquals("urn:jtalk:live-communication:problem:" + code, problem.get("type"), problem.toString());
+            assertEquals("urn:SadaFM:live-communication:problem:" + code, problem.get("type"), problem.toString());
         }
         assertEquals(status.getCode(), problem.get("status"));
         return problem;

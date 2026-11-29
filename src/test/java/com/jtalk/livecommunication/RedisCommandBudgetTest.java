@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.support.ApiTestBase;
-import com.jtalk.livecommunication.support.RedisCommandRecorder;
+import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.RedisCommandRecorder;
 import io.micronaut.http.HttpStatus;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;

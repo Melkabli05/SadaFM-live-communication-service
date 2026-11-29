@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.domain.entity;
+package com.sadafm.livecommunication.domain.entity;
 
-import com.jtalk.livecommunication.domain.enums.ParticipantRole;
-import com.jtalk.livecommunication.domain.enums.VoiceRoomStatus;
+import com.sadafm.livecommunication.domain.enums.ParticipantRole;
+import com.sadafm.livecommunication.domain.enums.VoiceRoomStatus;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;

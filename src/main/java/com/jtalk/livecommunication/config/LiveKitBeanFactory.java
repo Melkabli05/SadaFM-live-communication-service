@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 import io.livekit.server.RoomServiceClient;
 import io.livekit.server.WebhookReceiver;

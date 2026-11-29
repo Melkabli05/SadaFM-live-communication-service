@@ -9,7 +9,7 @@ micronaut:
     token:
       # Auth0's `sub` ("auth0|64f...") is not a UUID, but a user is a UUID here and in the user service. A post-login Action stores one UUID
       # per user and puts it in the access token under this claim; it becomes the caller's id.
-      name-key: ${AUTH0_USER_ID_CLAIM:`https://jtalk.app/user_id`}
+      name-key: ${AUTH0_USER_ID_CLAIM:`https://sadafm.app/user_id`}
       jwt:
         signatures:
           jwks:
@@ -63,7 +63,7 @@ livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
 
-jtalk:
+SadaFM:
   gifs:
     tenor-api-key: ${TENOR_API_KEY:}
     giphy-api-key: ${GIPHY_API_KEY:oumntrY77u9IN84pJ8PXPvioUZu36gHO}

@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.service.StageService;
+import com.sadafm.livecommunication.service.StageService;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Delete;

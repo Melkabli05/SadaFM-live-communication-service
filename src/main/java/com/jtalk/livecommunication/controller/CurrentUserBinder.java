@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
 import io.micronaut.core.convert.ArgumentConversionContext;
 import io.micronaut.http.HttpRequest;

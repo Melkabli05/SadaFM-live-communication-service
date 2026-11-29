@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.integration;
+package com.sadafm.livecommunication.integration;
 
-import com.jtalk.livecommunication.domain.model.ChatEvent;
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.domain.model.ChatEvent;
+import com.sadafm.livecommunication.domain.model.ParticipantPreview;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 

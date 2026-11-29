@@ -15,7 +15,7 @@
 #
 # Configuration comes from the environment (see src/main/resources/application.yml):
 #   AUTH0_DOMAIN, AUTH0_AUDIENCE                       the Auth0 tenant (e.g. your-tenant.eu.auth0.com) and this API's identifier
-#   AUTH0_USER_ID_CLAIM                                optional: the access-token claim holding the user's UUID (default https://jtalk.app/user_id)
+#   AUTH0_USER_ID_CLAIM                                optional: the access-token claim holding the user's UUID (default https://sadafm.app/user_id)
 #   LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET   the LiveKit project
 #   DATASOURCES_DEFAULT_URL / _USERNAME / _PASSWORD    PostgreSQL
 #   REDIS_URI                                          Redis

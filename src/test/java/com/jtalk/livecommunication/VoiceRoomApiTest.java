@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.config.ProblemType;
-import com.jtalk.livecommunication.support.ApiTestBase;
-import com.jtalk.livecommunication.support.FakeAuth0;
-import com.jtalk.livecommunication.support.FakeLiveKitGateway;
-import com.jtalk.livecommunication.support.FakeLiveKitGateway.PermissionChange;
+import com.sadafm.livecommunication.config.ProblemType;
+import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.FakeAuth0;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway.PermissionChange;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
@@ -255,9 +255,9 @@ class VoiceRoomApiTest extends ApiTestBase {
         assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> http.exchange(
                 HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Hijack")).bearerAuth(token("alice"))));
 
-        var told = gateway.events.stream().filter(e -> e.type() == com.jtalk.livecommunication.domain.enums.RoomEventType.ROOM_UPDATED).toList();
+        var told = gateway.events.stream().filter(e -> e.type() == com.sadafm.livecommunication.domain.enums.RoomEventType.ROOM_UPDATED).toList();
         assertEquals(1, told.size(), "told once, and not for an update that was refused");
-        assertEquals(new com.jtalk.livecommunication.domain.model.RoomSettings("New title", "Travel", 3, id("host")), told.get(0).settings());
+        assertEquals(new com.sadafm.livecommunication.domain.model.RoomSettings("New title", "Travel", 3, id("host")), told.get(0).settings());
         assertEquals(uuid(roomId), told.get(0).roomId());
     }
 
@@ -420,7 +420,7 @@ class VoiceRoomApiTest extends ApiTestBase {
         assertTrue(((List<?>) getStage(roomId).get("speakers")).contains(id("alice").toString()));
         assertTrue(gateway.permissionChanges.contains(new PermissionChange(uuid(roomId), id("alice"), true)));
         assertTrue(gateway.events.stream().anyMatch(e ->
-                e.type() == com.jtalk.livecommunication.domain.enums.RoomEventType.HOST_TRANSFERRED
+                e.type() == com.sadafm.livecommunication.domain.enums.RoomEventType.HOST_TRANSFERRED
                         && id("alice").equals(e.targetUserId())));
     }
 

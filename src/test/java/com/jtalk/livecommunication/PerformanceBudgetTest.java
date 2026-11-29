@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.support.ApiTestBase;
-import com.jtalk.livecommunication.support.RedisCommandRecorder;
-import com.jtalk.livecommunication.support.RedisCommandRecorder.Trace;
-import com.jtalk.livecommunication.support.SqlStatementCounter;
+import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.RedisCommandRecorder;
+import com.sadafm.livecommunication.support.RedisCommandRecorder.Trace;
+import com.sadafm.livecommunication.support.SqlStatementCounter;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
 import jakarta.inject.Inject;

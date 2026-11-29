@@ -6,7 +6,7 @@ plugins {
 }
 
 version = "0.1"
-group = "com.jtalk"
+group = "com.sadafm"
 
 repositories {
     mavenCentral()
@@ -70,7 +70,7 @@ dependencies {
 }
 
 application {
-    mainClass = "com.jtalk.livecommunication.LiveCommunicationApplication"
+    mainClass = "com.sadafm.livecommunication.LiveCommunicationApplication"
 }
 
 java {
@@ -86,7 +86,7 @@ micronaut {
     testRuntime("junit5")
     processing {
         incremental(true)
-        annotations("com.jtalk.livecommunication.*")
+        annotations("com.sadafm.livecommunication.*")
     }
     aot {
         // Please review carefully the optimizations enabled below

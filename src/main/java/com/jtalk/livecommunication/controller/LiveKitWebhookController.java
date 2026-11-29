@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.service.LiveKitWebhookService;
+import com.sadafm.livecommunication.service.LiveKitWebhookService;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.MediaType;

@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.dto.request;
+package com.sadafm.livecommunication.dto.request;
 
-import com.jtalk.livecommunication.config.CommunicationConstants;
-import com.jtalk.livecommunication.config.VisibleText;
+import com.sadafm.livecommunication.config.CommunicationConstants;
+import com.sadafm.livecommunication.config.VisibleText;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.Max;

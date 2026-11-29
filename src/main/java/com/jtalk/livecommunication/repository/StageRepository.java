@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.config.VoiceRoomProperties;
-import com.jtalk.livecommunication.domain.model.StageInviteInfo;
-import com.jtalk.livecommunication.domain.model.StageState;
+import com.sadafm.livecommunication.config.VoiceRoomProperties;
+import com.sadafm.livecommunication.domain.model.StageInviteInfo;
+import com.sadafm.livecommunication.domain.model.StageState;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;

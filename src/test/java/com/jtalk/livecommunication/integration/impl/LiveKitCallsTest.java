@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.integration.impl;
+package com.sadafm.livecommunication.integration.impl;
 
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
-import com.jtalk.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.support.ApiTestBase;
 import com.sun.net.httpserver.HttpServer;
 import io.micronaut.context.ApplicationContext;
 import jakarta.inject.Inject;
@@ -94,7 +94,7 @@ class LiveKitCallsTest extends ApiTestBase {
         ThrowableProblem problem = assertThrows(ThrowableProblem.class, () -> gateway.setPublishPermission(UUID.randomUUID(), UUID.randomUUID(), true));
         long waitedMs = (System.nanoTime() - started) / 1_000_000;
 
-        assertEquals("urn:jtalk:live-communication:problem:media-server-unreachable", problem.getType().toString());
+        assertEquals("urn:SadaFM:live-communication:problem:media-server-unreachable", problem.getType().toString());
         assertTrue(waitedMs >= 900 && waitedMs < SLOW_MS - 300, "gave up after " + waitedMs + " ms; the timeout is 1000 ms and the server needs " + SLOW_MS);
     }
 }

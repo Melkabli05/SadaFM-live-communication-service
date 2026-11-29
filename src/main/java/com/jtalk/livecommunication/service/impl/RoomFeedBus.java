@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.dto.response.RoomFeedEvent;
 import io.micronaut.configuration.lettuce.pubsub.annotation.MessageChannel;
 import io.micronaut.configuration.lettuce.pubsub.annotation.RedisPubSubClient;
 

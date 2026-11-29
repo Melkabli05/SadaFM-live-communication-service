@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.config.VoiceRoomProperties;
+import com.sadafm.livecommunication.config.VoiceRoomProperties;
 import io.lettuce.core.Limit;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;

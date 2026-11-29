@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 import io.micronaut.http.HttpStatus;
 import io.micronaut.problem.HttpStatusType;
@@ -44,7 +44,7 @@ public enum ProblemType {
     HOST_SUCCESSOR_REQUIRED(HttpStatus.CONFLICT, "Choose a participant to take over as host before leaving"),
     SUCCESSOR_NOT_IN_ROOM(HttpStatus.CONFLICT, "That participant is no longer in the room");
 
-    private static final String TYPE_PREFIX = "urn:jtalk:live-communication:problem:";
+    private static final String TYPE_PREFIX = "urn:SadaFM:live-communication:problem:";
 
     private final HttpStatus status;
     private final String title;

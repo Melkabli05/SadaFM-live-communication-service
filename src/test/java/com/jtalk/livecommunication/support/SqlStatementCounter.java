@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.support;
+package com.sadafm.livecommunication.support;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;

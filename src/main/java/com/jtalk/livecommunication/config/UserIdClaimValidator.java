@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 import io.micronaut.security.token.Claims;
 import io.micronaut.security.token.config.TokenConfiguration;

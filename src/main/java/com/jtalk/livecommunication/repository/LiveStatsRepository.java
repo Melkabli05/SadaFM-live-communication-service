@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ScriptOutputType;
@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_STAGE_SEATS;
+import static com.sadafm.livecommunication.config.CommunicationConstants.MAX_STAGE_SEATS;
 
 /**
  * Live stage / queue / presence numbers for many rooms at once (the discovery feed). All commands are issued

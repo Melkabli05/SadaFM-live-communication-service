@@ -1,11 +1,11 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.dto.request.LeaveRoomRequest;
-import com.jtalk.livecommunication.dto.response.ParticipantResponse;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.RoomSnapshotResponse;
-import com.jtalk.livecommunication.domain.model.AudiencePage;
-import com.jtalk.livecommunication.service.ParticipantService;
+import com.sadafm.livecommunication.dto.request.LeaveRoomRequest;
+import com.sadafm.livecommunication.dto.response.ParticipantResponse;
+import com.sadafm.livecommunication.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.dto.response.RoomSnapshotResponse;
+import com.sadafm.livecommunication.domain.model.AudiencePage;
+import com.sadafm.livecommunication.service.ParticipantService;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;

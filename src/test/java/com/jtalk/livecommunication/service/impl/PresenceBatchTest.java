@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.repository.LiveStatsRepository;
-import com.jtalk.livecommunication.support.ApiTestBase;
-import com.jtalk.livecommunication.support.RedisCommandRecorder;
+import com.sadafm.livecommunication.repository.LiveStatsRepository;
+import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.RedisCommandRecorder;
 import io.lettuce.core.api.StatefulRedisConnection;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;

@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.config.VoiceRoomProperties;
-import com.jtalk.livecommunication.domain.enums.Reaction;
-import com.jtalk.livecommunication.domain.model.ChatState;
-import com.jtalk.livecommunication.domain.model.CommentReactions;
-import com.jtalk.livecommunication.domain.model.RoomComment;
+import com.sadafm.livecommunication.config.VoiceRoomProperties;
+import com.sadafm.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.model.ChatState;
+import com.sadafm.livecommunication.domain.model.CommentReactions;
+import com.sadafm.livecommunication.domain.model.RoomComment;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.ScriptOutputType;

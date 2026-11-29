@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.dto.request.ReactionRequest;
-import com.jtalk.livecommunication.service.ReactionService;
+import com.sadafm.livecommunication.dto.request.ReactionRequest;
+import com.sadafm.livecommunication.service.ReactionService;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;

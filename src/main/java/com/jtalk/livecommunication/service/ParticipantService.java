@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.dto.response.ParticipantResponse;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.RoomSnapshotResponse;
-import com.jtalk.livecommunication.domain.model.AudiencePage;
+import com.sadafm.livecommunication.dto.response.ParticipantResponse;
+import com.sadafm.livecommunication.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.dto.response.RoomSnapshotResponse;
+import com.sadafm.livecommunication.domain.model.AudiencePage;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.validation.Validated;

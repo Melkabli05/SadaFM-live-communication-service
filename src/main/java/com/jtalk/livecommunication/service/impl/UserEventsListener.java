@@ -1,12 +1,12 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
-import com.jtalk.livecommunication.domain.model.UserEvent;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
-import com.jtalk.livecommunication.repository.PresenceRepository;
-import com.jtalk.livecommunication.repository.SpeakerProfileRepository;
-import com.jtalk.livecommunication.service.ParticipantService;
-import com.jtalk.livecommunication.service.VoiceRoomService;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
+import com.sadafm.livecommunication.domain.model.UserEvent;
+import com.sadafm.livecommunication.integration.LiveKitGateway;
+import com.sadafm.livecommunication.repository.PresenceRepository;
+import com.sadafm.livecommunication.repository.SpeakerProfileRepository;
+import com.sadafm.livecommunication.service.ParticipantService;
+import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.configuration.lettuce.pubsub.annotation.MessageChannel;
 import io.micronaut.configuration.lettuce.pubsub.annotation.RedisListener;
 import io.micronaut.messaging.annotation.MessageBody;

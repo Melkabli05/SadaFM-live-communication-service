@@ -1,12 +1,12 @@
-package com.jtalk.livecommunication.dto;
+package com.sadafm.livecommunication.dto;
 
-import com.jtalk.livecommunication.dto.response.ParticipantResponse;
-import com.jtalk.livecommunication.dto.response.StageResponse;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
-import com.jtalk.livecommunication.domain.model.Participant;
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
-import com.jtalk.livecommunication.domain.model.StageState;
+import com.sadafm.livecommunication.dto.response.ParticipantResponse;
+import com.sadafm.livecommunication.dto.response.StageResponse;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.domain.model.Participant;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.domain.model.StageState;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;

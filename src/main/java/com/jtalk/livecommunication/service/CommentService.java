@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.domain.enums.CommentType;
-import com.jtalk.livecommunication.domain.enums.Reaction;
-import com.jtalk.livecommunication.domain.model.ChatState;
-import com.jtalk.livecommunication.domain.model.CommentMention;
-import com.jtalk.livecommunication.domain.model.RoomComment;
+import com.sadafm.livecommunication.domain.enums.CommentType;
+import com.sadafm.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.model.ChatState;
+import com.sadafm.livecommunication.domain.model.CommentMention;
+import com.sadafm.livecommunication.domain.model.RoomComment;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 

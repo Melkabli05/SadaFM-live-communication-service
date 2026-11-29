@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.enums.Reaction;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.validation.Validated;
 

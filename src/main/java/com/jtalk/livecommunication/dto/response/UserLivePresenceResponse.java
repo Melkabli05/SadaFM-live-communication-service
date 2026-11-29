@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.dto.response;
+package com.sadafm.livecommunication.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.micronaut.core.annotation.Nullable;

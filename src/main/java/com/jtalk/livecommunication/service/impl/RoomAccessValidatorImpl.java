@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
-import com.jtalk.livecommunication.service.RoomAccessValidator;
-import com.jtalk.livecommunication.config.ProblemType;
-import com.jtalk.livecommunication.repository.PresenceRepository;
-import com.jtalk.livecommunication.repository.StageRepository;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.service.RoomAccessValidator;
+import com.sadafm.livecommunication.config.ProblemType;
+import com.sadafm.livecommunication.repository.PresenceRepository;
+import com.sadafm.livecommunication.repository.StageRepository;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 

@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.dto.request;
+package com.sadafm.livecommunication.dto.request;
 
-import com.jtalk.livecommunication.domain.enums.NetworkMode;
+import com.sadafm.livecommunication.domain.enums.NetworkMode;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.NotBlank;

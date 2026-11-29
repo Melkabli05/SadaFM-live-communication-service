@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
-import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
-import com.jtalk.livecommunication.dto.response.RoomFeedEvent;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.service.RoomFeed;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
+import com.sadafm.livecommunication.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.service.RoomFeed;
 import io.micronaut.messaging.annotation.MessageBody;
 import io.micronaut.configuration.lettuce.pubsub.annotation.MessageChannel;
 import io.micronaut.configuration.lettuce.pubsub.annotation.RedisListener;

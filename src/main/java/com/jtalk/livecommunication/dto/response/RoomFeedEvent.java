@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication.dto.response;
+package com.sadafm.livecommunication.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.jtalk.livecommunication.domain.enums.RoomFeedEventType;
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
-import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
+import com.sadafm.livecommunication.domain.enums.RoomFeedEventType;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 

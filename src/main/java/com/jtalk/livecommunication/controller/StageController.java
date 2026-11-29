@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.dto.request.NetworkModeRequest;
-import com.jtalk.livecommunication.dto.request.SelfMuteRequest;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.StageResponse;
-import com.jtalk.livecommunication.service.StageService;
+import com.sadafm.livecommunication.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.dto.request.SelfMuteRequest;
+import com.sadafm.livecommunication.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.dto.response.StageResponse;
+import com.sadafm.livecommunication.service.StageService;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;

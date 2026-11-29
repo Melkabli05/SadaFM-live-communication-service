@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.enums;
+package com.sadafm.livecommunication.domain.enums;
 
 public enum VoiceRoomStatus {
     ACTIVE,

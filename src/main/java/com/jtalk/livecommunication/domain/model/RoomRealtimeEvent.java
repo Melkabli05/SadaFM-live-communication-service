@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.domain.model;
+package com.sadafm.livecommunication.domain.model;
 
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 

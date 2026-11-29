@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.dto.response;
+package com.sadafm.livecommunication.dto.response;
 
-import com.jtalk.livecommunication.domain.enums.ParticipantRole;
-import com.jtalk.livecommunication.domain.enums.PresenceStatus;
+import com.sadafm.livecommunication.domain.enums.ParticipantRole;
+import com.sadafm.livecommunication.domain.enums.PresenceStatus;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.util.UUID;

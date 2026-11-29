@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
@@ -63,8 +63,8 @@ class GifController {
 
     GifController(ObjectMapper mapper,
                   StatefulRedisConnection<String, String> redis,
-                  @Value("${jtalk.gifs.tenor-api-key:}") String tenorApiKey,
-                  @Value("${jtalk.gifs.giphy-api-key:}") String giphyApiKey) {
+                  @Value("${SadaFM.gifs.tenor-api-key:}") String tenorApiKey,
+                  @Value("${SadaFM.gifs.giphy-api-key:}") String giphyApiKey) {
         this.mapper = mapper;
         this.redis = redis;
         this.tenorApiKey = tenorApiKey == null ? "" : tenorApiKey.trim();

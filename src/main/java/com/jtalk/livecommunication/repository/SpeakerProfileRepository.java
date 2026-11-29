@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.RedisFuture;
 import io.lettuce.core.api.StatefulRedisConnection;

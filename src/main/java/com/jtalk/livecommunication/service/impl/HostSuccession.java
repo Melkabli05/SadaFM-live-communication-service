@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.repository.RosterRepository;
-import com.jtalk.livecommunication.service.VoiceRoomService;
+import com.sadafm.livecommunication.repository.RosterRepository;
+import com.sadafm.livecommunication.service.VoiceRoomService;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

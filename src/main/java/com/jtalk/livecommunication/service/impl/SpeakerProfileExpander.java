@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.domain.model.RoomSpeakerSummary;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.repository.PresenceRepository;
-import com.jtalk.livecommunication.repository.SpeakerProfileRepository;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.repository.PresenceRepository;
+import com.sadafm.livecommunication.repository.SpeakerProfileRepository;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 

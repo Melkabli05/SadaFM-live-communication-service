@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;

@@ -1,12 +1,12 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.config.VoiceRoomProperties;
-import com.jtalk.livecommunication.domain.model.AudiencePage;
-import com.jtalk.livecommunication.domain.model.ChatState;
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
-import com.jtalk.livecommunication.domain.model.RoomJoinSnapshot;
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
-import com.jtalk.livecommunication.domain.model.StageInviteInfo;
+import com.sadafm.livecommunication.config.VoiceRoomProperties;
+import com.sadafm.livecommunication.domain.model.AudiencePage;
+import com.sadafm.livecommunication.domain.model.ChatState;
+import com.sadafm.livecommunication.domain.model.ParticipantPreview;
+import com.sadafm.livecommunication.domain.model.RoomJoinSnapshot;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.domain.model.StageInviteInfo;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.Limit;
 import io.lettuce.core.Range;
@@ -30,7 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_STAGE_SEATS;
+import static com.sadafm.livecommunication.config.CommunicationConstants.MAX_STAGE_SEATS;
 
 @Singleton
 public class RoomJoinRepository extends RedisRepository {

@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.enums;
+package com.sadafm.livecommunication.domain.enums;
 
 /** What the room hallway is told, so it can keep its list of open rooms without asking for it again. */
 public enum RoomFeedEventType {

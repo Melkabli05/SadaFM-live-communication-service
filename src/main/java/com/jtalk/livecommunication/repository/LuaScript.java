@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;

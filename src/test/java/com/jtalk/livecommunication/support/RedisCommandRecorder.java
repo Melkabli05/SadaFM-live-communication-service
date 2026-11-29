@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.support;
+package com.sadafm.livecommunication.support;
 
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.event.command.CommandFailedEvent;

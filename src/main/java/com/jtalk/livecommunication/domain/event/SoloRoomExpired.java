@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.event;
+package com.sadafm.livecommunication.domain.event;
 
 import java.util.UUID;
 

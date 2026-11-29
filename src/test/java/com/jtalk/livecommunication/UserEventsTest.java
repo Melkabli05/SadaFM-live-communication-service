@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.repository.VoiceRoomRepository;
-import com.jtalk.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.repository.VoiceRoomRepository;
+import com.sadafm.livecommunication.support.ApiTestBase;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.http.HttpStatus;
 import jakarta.inject.Inject;

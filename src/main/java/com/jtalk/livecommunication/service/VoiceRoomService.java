@@ -1,11 +1,11 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.dto.request.CreateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.request.UpdateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.UserLivePresenceResponse;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.dto.request.UpdateVoiceRoomRequest;
+import com.sadafm.livecommunication.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.dto.response.UserLivePresenceResponse;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;

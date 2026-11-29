@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.ApiTestBase;
 import io.micronaut.http.HttpRequest;
 import org.junit.jupiter.api.Test;
 

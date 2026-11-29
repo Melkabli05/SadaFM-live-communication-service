@@ -1,11 +1,11 @@
-package com.jtalk.livecommunication.integration.impl;
+package com.sadafm.livecommunication.integration.impl;
 
-import com.jtalk.livecommunication.config.LiveKitConfig;
-import com.jtalk.livecommunication.config.ProblemType;
-import com.jtalk.livecommunication.domain.model.ChatEvent;
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
+import com.sadafm.livecommunication.config.LiveKitConfig;
+import com.sadafm.livecommunication.config.ProblemType;
+import com.sadafm.livecommunication.domain.model.ChatEvent;
+import com.sadafm.livecommunication.domain.model.ParticipantPreview;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.integration.LiveKitGateway;
 import io.livekit.server.AccessToken;
 import io.livekit.server.CanPublish;
 import io.livekit.server.CanPublishData;

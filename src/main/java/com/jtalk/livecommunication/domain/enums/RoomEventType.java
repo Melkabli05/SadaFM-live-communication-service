@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.enums;
+package com.sadafm.livecommunication.domain.enums;
 
 /** Things that happen in a room that every client's UI needs to know about right away. */
 public enum RoomEventType {

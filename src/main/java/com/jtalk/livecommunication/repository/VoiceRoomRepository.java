@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
-import com.jtalk.livecommunication.domain.enums.VoiceRoomStatus;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.domain.enums.VoiceRoomStatus;
 import io.micronaut.data.annotation.Query;
 import io.micronaut.data.jdbc.annotation.JdbcRepository;
 import io.micronaut.data.model.CursoredPage;

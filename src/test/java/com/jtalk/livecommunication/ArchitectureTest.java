@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -11,10 +11,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * Layering: controller -> service -> repository / integration -> domain. Nothing reaches upwards, and only service interfaces (not their
  * implementations) are used across packages. The Redis expiry listener lives with the repositories and reports through an event.
  */
-@AnalyzeClasses(packages = "com.jtalk.livecommunication", importOptions = ImportOption.DoNotIncludeTests.class)
+@AnalyzeClasses(packages = "com.sadafm.livecommunication", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
-    private static final String ROOT = "com.jtalk.livecommunication.";
+    private static final String ROOT = "com.sadafm.livecommunication.";
     private static final String CONTROLLER = ROOT + "controller..";
     private static final String INTEGRATION = ROOT + "integration..";
     private static final String DTO = ROOT + "dto..";

@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.dto.response.RoomFeedEvent;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.service.RoomFeed;
-import com.jtalk.livecommunication.service.VoiceRoomService;
+import com.sadafm.livecommunication.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.service.RoomFeed;
+import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.util.StringUtils;
 import io.micronaut.http.MediaType;

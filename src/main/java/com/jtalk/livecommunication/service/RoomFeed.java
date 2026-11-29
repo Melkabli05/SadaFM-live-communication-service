@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.domain.model.RoomLiveStats;
-import com.jtalk.livecommunication.dto.response.RoomFeedEvent;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.domain.model.RoomLiveStats;
+import com.sadafm.livecommunication.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
 import org.reactivestreams.Publisher;
 
 import java.util.UUID;

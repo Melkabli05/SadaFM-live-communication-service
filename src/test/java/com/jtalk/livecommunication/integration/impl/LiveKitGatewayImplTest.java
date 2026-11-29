@@ -1,13 +1,13 @@
-package com.jtalk.livecommunication.integration.impl;
+package com.sadafm.livecommunication.integration.impl;
 
-import com.jtalk.livecommunication.domain.model.ParticipantPreview;
+import com.sadafm.livecommunication.domain.model.ParticipantPreview;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.jtalk.livecommunication.config.LiveKitConfig;
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.domain.model.StageState;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.config.LiveKitConfig;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.domain.model.StageState;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
 import com.sun.net.httpserver.HttpServer;
 import io.livekit.server.RoomServiceClient;
 import livekit.LivekitRoom;
@@ -224,7 +224,7 @@ class LiveKitGatewayImplTest {
     @Test
     void aRoomUpdateCarriesTheNewSettingsAndAMissingTopicAsNull() throws Exception {
         gateway().broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.ROOM_UPDATED, room, null, Instant.now(), null, null, null,
-                new com.jtalk.livecommunication.domain.model.RoomSettings("New title", null, 6, alice), null, null));
+                new com.sadafm.livecommunication.domain.model.RoomSettings("New title", null, 6, alice), null, null));
 
         String json = LivekitRoom.SendDataRequest.parseFrom(onlyRequest().body()).getData().toStringUtf8();
         assertTrue(json.contains("\"type\":\"ROOM_UPDATED\""), json);
@@ -233,10 +233,10 @@ class LiveKitGatewayImplTest {
 
     @Test
     void aChatEventGoesOutOnItsOwnTopicCarryingTheCommentAndNoPersonalDetails() throws Exception {
-        var comment = new com.jtalk.livecommunication.domain.model.RoomComment(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000c1"), bob,
-                com.jtalk.livecommunication.domain.enums.CommentType.CORRECTION, "I goed home", "I went home", null, Instant.parse("2026-11-19T10:00:00Z"), null);
+        var comment = new com.sadafm.livecommunication.domain.model.RoomComment(java.util.UUID.fromString("00000000-0000-0000-0000-0000000000c1"), bob,
+                com.sadafm.livecommunication.domain.enums.CommentType.CORRECTION, "I goed home", "I went home", null, Instant.parse("2026-11-19T10:00:00Z"), null);
 
-        gateway().broadcastChatEvent(com.jtalk.livecommunication.domain.model.ChatEvent.posted(room, Instant.parse("2026-11-19T10:00:00Z"), comment));
+        gateway().broadcastChatEvent(com.sadafm.livecommunication.domain.model.ChatEvent.posted(room, Instant.parse("2026-11-19T10:00:00Z"), comment));
 
         var body = LivekitRoom.SendDataRequest.parseFrom(onlyRequest().body());
         assertEquals("room-chat", body.getTopic(), "apart from the room's state events, so a burst of comments never queues behind a stage change");
@@ -273,7 +273,7 @@ class LiveKitGatewayImplTest {
 
         ThrowableProblem problem = assertThrows(ThrowableProblem.class, () -> gateway().deleteRoom(room));
 
-        assertEquals("urn:jtalk:live-communication:problem:media-server-error", problem.getType().toString());
+        assertEquals("urn:SadaFM:live-communication:problem:media-server-error", problem.getType().toString());
         assertEquals(502, problem.getStatus().getStatusCode());
         assertTrue(problem.getDetail().contains("invalid_argument: room name invalid"), problem.getDetail());
     }
@@ -296,7 +296,7 @@ class LiveKitGatewayImplTest {
 
         ThrowableProblem problem = assertThrows(ThrowableProblem.class, () -> gateway.deleteRoom(room));
 
-        assertEquals("urn:jtalk:live-communication:problem:media-server-unreachable", problem.getType().toString());
+        assertEquals("urn:SadaFM:live-communication:problem:media-server-unreachable", problem.getType().toString());
         assertEquals(502, problem.getStatus().getStatusCode());
     }
 

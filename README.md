@@ -7,13 +7,13 @@ Java 25 · Micronaut 5 · PostgreSQL · Redis · LiveKit.
 
 ## Frontend
 
-The Angular client lives in its own repository: [Melkabli05/JTalk](https://github.com/Melkabli05/JTalk). It talks to this service over `/api`
+The Angular client lives in its own repository: [Melkabli05/SadaFM](https://github.com/Melkabli05/SadaFM). It talks to this service over `/api`
 (its dev server proxies `/api` to `localhost:8080`) and does not depend on this repository's source.
 
 ## Project structure
 
 ```
-src/main/java/com/jtalk/livecommunication/
+src/main/java/com/SadaFM/livecommunication/
 ├── LiveCommunicationApplication.java
 ├── config/        LiveKitConfig, LiveKitBeanFactory, VoiceRoomProperties, CommunicationConstants, ProblemType (RFC 9457 problems)
 ├── controller/    VoiceRoomController, StageController, ParticipantController, LiveKitWebhookController
@@ -32,7 +32,7 @@ Auth0 tenant that issues the tokens and a LiveKit project:
 
 ```bash
 export AUTH0_DOMAIN=your-tenant.eu.auth0.com      # your Auth0 tenant, without https://
-export AUTH0_AUDIENCE=https://api.jtalk.example   # the identifier of the API created in Auth0 (the same one the user service uses)
+export AUTH0_AUDIENCE=https://api.SadaFM.example   # the identifier of the API created in Auth0 (the same one the user service uses)
 export LIVEKIT_URL=wss://...    # your LiveKit Cloud project (or a self-hosted server)
 export LIVEKIT_API_KEY=...
 export LIVEKIT_API_SECRET=...
@@ -84,7 +84,7 @@ the JVM truststore.
 Plain layered MVC. The business layer lives under `domain`; HTTP, listeners and the media-server gateway sit beside it.
 
 ```
-com.jtalk.livecommunication
+com.sadafm.livecommunication
 ├── controller            HTTP endpoints, request validation          -> domain.service
 ├── listener              Redis keyspace-expiry entry point           -> domain.service
 ├── domain
@@ -190,8 +190,8 @@ The image runs with `-XX:+UseCompactObjectHeaders`, which shrinks every object o
 
 **Secure by default.** Every endpoint (except the LiveKit webhook) needs `Authorization: Bearer <Auth0 access token>`. Auth0 issues the token; this
 service checks its RS256 signature against the tenant's JWKS, its issuer, its audience and its expiry (all Micronaut Security configuration), and names
-the caller by the token's custom user-id claim (`https://jtalk.app/user_id`, a UUID set by an Auth0 post-login Action; anything else is a 401). The user
-service documents the one-time Auth0 setup. Errors are RFC 9457 `application/problem+json` with a stable `type` such as `urn:jtalk:live-communication:problem:stage-full`. LiveKit failures surface as 502 `media-server-error` with LiveKit's own error code in the detail.
+the caller by the token's custom user-id claim (`https://sadafm.app/user_id`, a UUID set by an Auth0 post-login Action; anything else is a 401). The user
+service documents the one-time Auth0 setup. Errors are RFC 9457 `application/problem+json` with a stable `type` such as `urn:SadaFM:live-communication:problem:stage-full`. LiveKit failures surface as 502 `media-server-error` with LiveKit's own error code in the detail.
 
 **Access control.** Four rules, each enforced in one place and covered by a test:
 

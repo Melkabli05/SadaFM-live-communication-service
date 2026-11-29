@@ -1,9 +1,9 @@
-package com.jtalk.livecommunication.service.impl;
+package com.sadafm.livecommunication.service.impl;
 
-import com.jtalk.livecommunication.service.LiveKitWebhookService;
-import com.jtalk.livecommunication.service.ParticipantService;
-import com.jtalk.livecommunication.service.VoiceRoomService;
-import com.jtalk.livecommunication.config.ProblemType;
+import com.sadafm.livecommunication.service.LiveKitWebhookService;
+import com.sadafm.livecommunication.service.ParticipantService;
+import com.sadafm.livecommunication.service.VoiceRoomService;
+import com.sadafm.livecommunication.config.ProblemType;
 import io.livekit.server.WebhookReceiver;
 import jakarta.inject.Singleton;
 import livekit.LivekitWebhook.WebhookEvent;

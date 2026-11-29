@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.domain.model;
+package com.sadafm.livecommunication.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.jtalk.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.enums.Reaction;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 

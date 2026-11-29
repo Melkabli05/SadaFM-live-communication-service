@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.model;
+package com.sadafm.livecommunication.domain.model;
 
 import io.micronaut.serde.annotation.Serdeable;
 

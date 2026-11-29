@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.domain.entity;
+package com.sadafm.livecommunication.domain.entity;
 
-import com.jtalk.livecommunication.domain.enums.ParticipantRole;
-import com.jtalk.livecommunication.domain.enums.VoiceRoomStatus;
+import com.sadafm.livecommunication.domain.enums.ParticipantRole;
+import com.sadafm.livecommunication.domain.enums.VoiceRoomStatus;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.annotation.AutoPopulated;
 import io.micronaut.data.annotation.DateCreated;

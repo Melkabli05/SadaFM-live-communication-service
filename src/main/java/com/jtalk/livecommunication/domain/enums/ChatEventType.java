@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.enums;
+package com.sadafm.livecommunication.domain.enums;
 
 /** What happens in a room's chat that everyone in the room needs to see at once. */
 public enum ChatEventType {

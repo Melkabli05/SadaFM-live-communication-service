@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.dto.request;
+package com.sadafm.livecommunication.dto.request;
 
-import com.jtalk.livecommunication.domain.enums.CommentType;
-import com.jtalk.livecommunication.domain.model.CommentMention;
+import com.sadafm.livecommunication.domain.enums.CommentType;
+import com.sadafm.livecommunication.domain.model.CommentMention;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.Valid;

@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication.repository;
+package com.sadafm.livecommunication.repository;
 
-import com.jtalk.livecommunication.domain.event.HostLeaseExpired;
-import com.jtalk.livecommunication.domain.event.IdleWarningExpired;
-import com.jtalk.livecommunication.domain.event.LeaseExpired;
-import com.jtalk.livecommunication.domain.event.SoloRoomExpired;
-import com.jtalk.livecommunication.domain.event.StageInviteExpired;
+import com.sadafm.livecommunication.domain.event.HostLeaseExpired;
+import com.sadafm.livecommunication.domain.event.IdleWarningExpired;
+import com.sadafm.livecommunication.domain.event.LeaseExpired;
+import com.sadafm.livecommunication.domain.event.SoloRoomExpired;
+import com.sadafm.livecommunication.domain.event.StageInviteExpired;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;

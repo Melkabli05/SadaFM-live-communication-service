@@ -1,7 +1,7 @@
-package com.jtalk.livecommunication.domain.model;
+package com.sadafm.livecommunication.domain.model;
 
-import com.jtalk.livecommunication.domain.enums.ParticipantRole;
-import com.jtalk.livecommunication.domain.enums.PresenceStatus;
+import com.sadafm.livecommunication.domain.enums.ParticipantRole;
+import com.sadafm.livecommunication.domain.enums.PresenceStatus;
 
 import java.util.UUID;
 

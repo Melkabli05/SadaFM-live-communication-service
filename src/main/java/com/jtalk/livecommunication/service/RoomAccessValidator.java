@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
 
 import java.util.UUID;
 

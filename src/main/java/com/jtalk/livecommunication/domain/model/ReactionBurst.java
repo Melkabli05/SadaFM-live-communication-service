@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.domain.model;
+package com.sadafm.livecommunication.domain.model;
 
-import com.jtalk.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.enums.Reaction;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.util.UUID;

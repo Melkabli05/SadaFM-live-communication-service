@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.NonNull;

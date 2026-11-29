@@ -1,13 +1,13 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.dto.request.CreateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.request.BatchPresenceRequest;
-import com.jtalk.livecommunication.dto.request.TransferHostRequest;
-import com.jtalk.livecommunication.dto.request.UpdateVoiceRoomRequest;
-import com.jtalk.livecommunication.dto.response.RoomSessionResponse;
-import com.jtalk.livecommunication.dto.response.UserLivePresenceResponse;
-import com.jtalk.livecommunication.dto.response.VoiceRoomResponse;
-import com.jtalk.livecommunication.service.VoiceRoomService;
+import com.sadafm.livecommunication.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.dto.request.BatchPresenceRequest;
+import com.sadafm.livecommunication.dto.request.TransferHostRequest;
+import com.sadafm.livecommunication.dto.request.UpdateVoiceRoomRequest;
+import com.sadafm.livecommunication.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.dto.response.UserLivePresenceResponse;
+import com.sadafm.livecommunication.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
 import io.micronaut.http.HttpResponse;
@@ -31,7 +31,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
-import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_PAGE_SIZE;
+import static com.sadafm.livecommunication.config.CommunicationConstants.MAX_PAGE_SIZE;
 
 import java.net.URI;
 import java.time.Instant;

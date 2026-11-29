@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
 import io.micronaut.core.bind.annotation.Bindable;
 

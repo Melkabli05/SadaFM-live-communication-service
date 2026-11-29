@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
-import com.jtalk.livecommunication.domain.entity.VoiceRoom;
+import com.sadafm.livecommunication.domain.entity.VoiceRoom;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import jakarta.inject.Inject;
@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
-import static com.jtalk.livecommunication.support.ProblemAssert.assertProblem;
+import static com.sadafm.livecommunication.support.ProblemAssert.assertProblem;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 @MicronautTest

@@ -1,6 +1,6 @@
-package com.jtalk.livecommunication.dto.request;
+package com.sadafm.livecommunication.dto.request;
 
-import com.jtalk.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.enums.Reaction;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.NotNull;
 

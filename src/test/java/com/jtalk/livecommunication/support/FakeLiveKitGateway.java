@@ -1,8 +1,8 @@
-package com.jtalk.livecommunication.support;
+package com.sadafm.livecommunication.support;
 
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
-import com.jtalk.livecommunication.integration.LiveKitGateway;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.integration.LiveKitGateway;
 import io.micronaut.context.annotation.Replaces;
 import jakarta.inject.Singleton;
 
@@ -34,7 +34,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
 
     public final List<RoomRealtimeEvent> events = new CopyOnWriteArrayList<>();
     public final List<RoomRealtimeEvent> presenceEvents = new CopyOnWriteArrayList<>();
-    public final List<com.jtalk.livecommunication.domain.model.ChatEvent> chatEvents = new CopyOnWriteArrayList<>();
+    public final List<com.sadafm.livecommunication.domain.model.ChatEvent> chatEvents = new CopyOnWriteArrayList<>();
     public final List<UUID> createdRooms = new CopyOnWriteArrayList<>();
     public final List<UUID> closedRooms = new CopyOnWriteArrayList<>();
     public final List<PermissionChange> permissionChanges = new CopyOnWriteArrayList<>();
@@ -129,7 +129,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     }
 
     @Override
-    public void broadcastChatEvent(com.jtalk.livecommunication.domain.model.ChatEvent event) {
+    public void broadcastChatEvent(com.sadafm.livecommunication.domain.model.ChatEvent event) {
         chatEvents.add(event);
     }
 

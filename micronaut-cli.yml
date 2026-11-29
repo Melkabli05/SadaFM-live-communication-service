@@ -1,5 +1,5 @@
 applicationType: default
-defaultPackage: com.jtalk.livecommunication
+defaultPackage: com.sadafm.livecommunication
 testFramework: junit
 sourceLanguage: java
 buildTool: gradle_kotlin

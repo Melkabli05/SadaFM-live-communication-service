@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.config;
+package com.sadafm.livecommunication.config;
 
 /** Limits shared by request validation and the database constraint. */
 public final class CommunicationConstants {

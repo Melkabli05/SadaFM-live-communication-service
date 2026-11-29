@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.Environment;

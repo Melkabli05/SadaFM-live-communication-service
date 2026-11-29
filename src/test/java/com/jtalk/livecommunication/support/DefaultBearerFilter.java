@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.support;
+package com.sadafm.livecommunication.support;
 
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.HttpHeaders;

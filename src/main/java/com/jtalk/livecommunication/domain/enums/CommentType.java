@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.domain.enums;
+package com.sadafm.livecommunication.domain.enums;
 
 /** What a comment in a room is. Only these two come from people: the room itself announces everything else as an event. */
 public enum CommentType {

@@ -1,11 +1,11 @@
-package com.jtalk.livecommunication.controller;
+package com.sadafm.livecommunication.controller;
 
-import com.jtalk.livecommunication.domain.model.ChatState;
-import com.jtalk.livecommunication.domain.model.RoomComment;
-import com.jtalk.livecommunication.dto.request.PinTopicRequest;
-import com.jtalk.livecommunication.dto.request.PostCommentRequest;
-import com.jtalk.livecommunication.dto.request.ReactionRequest;
-import com.jtalk.livecommunication.service.CommentService;
+import com.sadafm.livecommunication.domain.model.ChatState;
+import com.sadafm.livecommunication.domain.model.RoomComment;
+import com.sadafm.livecommunication.dto.request.PinTopicRequest;
+import com.sadafm.livecommunication.dto.request.PostCommentRequest;
+import com.sadafm.livecommunication.dto.request.ReactionRequest;
+import com.sadafm.livecommunication.service.CommentService;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;

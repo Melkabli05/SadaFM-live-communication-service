@@ -1,4 +1,4 @@
-package com.jtalk.livecommunication.service;
+package com.sadafm.livecommunication.service;
 
 /** Verifies and applies LiveKit webhook events. */
 public interface LiveKitWebhookService {

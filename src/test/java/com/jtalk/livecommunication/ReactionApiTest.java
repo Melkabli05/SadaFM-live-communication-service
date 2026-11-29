@@ -1,10 +1,10 @@
-package com.jtalk.livecommunication;
+package com.sadafm.livecommunication;
 
-import com.jtalk.livecommunication.domain.enums.Reaction;
-import com.jtalk.livecommunication.domain.enums.RoomEventType;
-import com.jtalk.livecommunication.domain.model.ReactionBurst;
-import com.jtalk.livecommunication.domain.model.RoomRealtimeEvent;
-import com.jtalk.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.domain.enums.Reaction;
+import com.sadafm.livecommunication.domain.enums.RoomEventType;
+import com.sadafm.livecommunication.domain.model.ReactionBurst;
+import com.sadafm.livecommunication.domain.model.RoomRealtimeEvent;
+import com.sadafm.livecommunication.support.ApiTestBase;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.junit.jupiter.api.Test;
