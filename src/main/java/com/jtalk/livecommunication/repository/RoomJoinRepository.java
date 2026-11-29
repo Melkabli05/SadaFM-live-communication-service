@@ -6,10 +6,12 @@ import com.jtalk.livecommunication.domain.model.ChatState;
 import com.jtalk.livecommunication.domain.model.ParticipantPreview;
 import com.jtalk.livecommunication.domain.model.RoomJoinSnapshot;
 import com.jtalk.livecommunication.domain.model.RoomLiveStats;
+import com.jtalk.livecommunication.domain.model.StageInviteInfo;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.Limit;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;
+import io.lettuce.core.ScoredValue;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.async.RedisAsyncCommands;
@@ -32,6 +34,7 @@ import static com.jtalk.livecommunication.config.CommunicationConstants.MAX_STAG
 
 @Singleton
 public class RoomJoinRepository extends RedisRepository {
+
     private static final int PAGE_SIZE = 20;
     private static final int CANDIDATE_COUNT = PAGE_SIZE + MAX_STAGE_SEATS + 1;
 
@@ -92,6 +95,7 @@ public class RoomJoinRepository extends RedisRepository {
         List<String> visible = listeners.stream().limit(PAGE_SIZE).toList();
         List<String> handQueueStrings = raw.handQueue().stream().map(UUID::toString).toList();
         boolean canModerate = host || raw.moderator();
+
         var chatHistory = comments.readHistory(roomId, raw.comments());
         var redis = connection.async();
         var profiles = requestProfiles(redis, speakerIds, visible, handQueueStrings, entering ? userId.toString() : null);
@@ -100,7 +104,7 @@ public class RoomJoinRepository extends RedisRepository {
         var mutedMembers = canModerate ? redis.smembers(CommentRepository.mutedKey(roomId)) : null;
         var hostMutedFuture = redis.smembers(StageRepository.micMuteKey(roomId));
         var moderatorsFuture = redis.smembers(StageRepository.moderatorsKey(roomId));
-        var invitesFuture = redis.zrangebyscore(
+        var invitesFuture = redis.zrangebyscoreWithScores(
                 StageRepository.invitesKey(roomId),
                 Range.create((double) clock.millis(), Double.POSITIVE_INFINITY));
         var reactions = chatHistory.isEmpty() ? null : CommentRepository.requestReactions(redis, roomId, userId, chatHistory);
@@ -115,10 +119,13 @@ public class RoomJoinRepository extends RedisRepository {
                 : mutedMembers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> hostMuted = hostMutedFuture.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> moderators = moderatorsFuture.toCompletableFuture().join().stream().map(UUID::fromString).toList();
-        List<UUID> pendingInvites = invitesFuture.toCompletableFuture().join().stream()
-                .map(UUID::fromString)
-                .filter(id -> canModerate || id.equals(userId))
+
+        List<ScoredValue<String>> visibleInvites = invitesFuture.toCompletableFuture().join().stream()
+                .filter(sv -> canModerate || UUID.fromString(sv.getValue()).equals(userId))
                 .toList();
+        List<StageInviteInfo> pendingInviteDetails = StageRepository.loadInviteDetails(redis, roomId, visibleInvites);
+        List<UUID> pendingInvites = pendingInviteDetails.stream().map(StageInviteInfo::userId).toList();
+
         var chat = new ChatState(chatHistory, raw.topic(), raw.muted(), mutedUsers,
                 CommentRepository.readReactions(chatHistory, reactions));
         var stats = new RoomLiveStats(speakerIds.stream().map(UUID::fromString).toList(), raw.participantCount(), raw.handRaiseCount());
@@ -128,7 +135,7 @@ public class RoomJoinRepository extends RedisRepository {
         }).toList();
         var handRaiseProfiles = handQueueStrings.stream().map(previews::get).filter(Objects::nonNull).toList();
         var snapshot = new RoomJoinSnapshot(speakers, raw.audienceCount(), page(listeners, previews),
-                raw.handQueue(), handRaiseProfiles, hostMuted, moderators, pendingInvites, chat);
+                raw.handQueue(), handRaiseProfiles, hostMuted, moderators, pendingInvites, pendingInviteDetails, chat);
         return Optional.of(new RoomState(stats, snapshot, entering ? previews.get(userId.toString()) : null, raw.entry() > 0, raw.entry() == 2, raw.moderator()));
     }
 

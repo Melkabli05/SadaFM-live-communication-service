@@ -1,17 +1,23 @@
 package com.jtalk.livecommunication.repository;
 
 import com.jtalk.livecommunication.config.VoiceRoomProperties;
+import com.jtalk.livecommunication.domain.model.StageInviteInfo;
 import com.jtalk.livecommunication.domain.model.StageState;
+import io.lettuce.core.KeyValue;
 import io.lettuce.core.Range;
 import io.lettuce.core.RedisFuture;
+import io.lettuce.core.ScoredValue;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.async.RedisAsyncCommands;
 import io.lettuce.core.api.sync.RedisCommands;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.io.ResourceResolver;
 import jakarta.inject.Singleton;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +32,7 @@ import java.util.regex.Pattern;
  *   <li>{@code voiceroom:{id}:stage} - ZSET userId -> seated-at millis (the host is seated at creation)</li>
  *   <li>{@code voiceroom:{id}:hand-queue} - ZSET userId -> raised-at millis (FIFO)</li>
  *   <li>{@code voiceroom:{id}:stage-invites} - ZSET userId -> expires-at millis</li>
- *   <li>{@code voiceroom:{id}:stage-invite:{userId}} - expiring key carrying inviterId for keyspace expiry events</li>
+ *   <li>{@code voiceroom:{id}:stage-invite:{userId}} - expiring key carrying {@code inviteId|inviterId} for metadata and keyspace expiry events</li>
  * </ul>
  */
 @Singleton
@@ -91,10 +97,11 @@ public class StageRepository extends RedisRepository {
     public int inviteToStage(UUID roomId, UUID inviterId, UUID targetUserId, int maxSeats) {
         long now = clock.millis();
         long expiresAt = now + inviteTtlMillis;
+        String inviteMeta = UUID.randomUUID() + "|" + inviterId;
         Long result = inviteScript.execute(redis(), ScriptOutputType.INTEGER,
                 new String[]{stageKey(roomId), invitesKey(roomId), inviteKey(roomId, targetUserId)},
                 targetUserId.toString(), Integer.toString(maxSeats), Long.toString(now), Long.toString(expiresAt),
-                inviteTtlSeconds, ttlSeconds, inviterId.toString());
+                inviteTtlSeconds, ttlSeconds, inviteMeta);
         return result.intValue();
     }
 
@@ -115,6 +122,19 @@ public class StageRepository extends RedisRepository {
         return removedFromZset.toCompletableFuture().join() > 0 || removedKey.toCompletableFuture().join() > 0;
     }
 
+    /** Removes any stale raised hand and pending stage invite for the user (for example when host privileges are transferred to an audience member). */
+    public boolean clearStageRequestsForUser(UUID roomId, UUID userId) {
+        String id = userId.toString();
+        RedisAsyncCommands<String, String> async = connection.async();
+        RedisFuture<Long> removedHand = async.zrem(queueKey(roomId), id);
+        RedisFuture<Long> removedInvite = async.zrem(invitesKey(roomId), id);
+        RedisFuture<Long> removedKey = async.del(inviteKey(roomId, userId));
+        await(removedHand, removedInvite, removedKey);
+        return removedHand.toCompletableFuture().join() > 0
+                || removedInvite.toCompletableFuture().join() > 0
+                || removedKey.toCompletableFuture().join() > 0;
+    }
+
     public boolean removeExpiredInvite(UUID roomId, UUID userId) {
         return redis().zrem(invitesKey(roomId), userId.toString()) > 0;
     }
@@ -122,7 +142,14 @@ public class StageRepository extends RedisRepository {
     public boolean pruneInvitesIfFull(UUID roomId, int maxSeats) {
         Long speakers = redis().zcard(stageKey(roomId));
         if (speakers != null && speakers >= maxSeats) {
-            return redis().del(invitesKey(roomId)) > 0;
+            List<String> invited = redis().zrange(invitesKey(roomId), 0, -1);
+            List<String> keys = new ArrayList<>(invited.size() + 1);
+            keys.add(invitesKey(roomId));
+            for (String uid : invited) {
+                keys.add(inviteKey(roomId, UUID.fromString(uid)));
+            }
+            Long deleted = redis().del(keys.toArray(String[]::new));
+            return deleted != null && deleted > 0;
         }
         return false;
     }
@@ -181,16 +208,76 @@ public class StageRepository extends RedisRepository {
         RedisFuture<List<String>> queue = redis.zrange(queueKey(roomId), 0, -1);
         RedisFuture<Set<String>> mods = redis.smembers(moderatorsKey(roomId));
         RedisFuture<Set<String>> muted = redis.smembers(micMuteKey(roomId));
-        RedisFuture<List<String>> invites = redis.zrangebyscore(
+        RedisFuture<List<ScoredValue<String>>> invites = redis.zrangebyscoreWithScores(
                 invitesKey(roomId),
                 Range.create((double) clock.millis(), Double.POSITIVE_INFINITY));
         await(speakers, queue, mods, muted, invites);
+
         List<UUID> speakerIds = speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> queueIds = queue.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> modIds = mods.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> hostMutedIds = muted.toCompletableFuture().join().stream().map(UUID::fromString).toList();
-        List<UUID> inviteIds = invites.toCompletableFuture().join().stream().map(UUID::fromString).toList();
-        return new StageState(speakerIds, queueIds, modIds, hostMutedIds, inviteIds);
+        List<ScoredValue<String>> activeInvites = invites.toCompletableFuture().join();
+        List<StageInviteInfo> inviteDetails = loadInviteDetails(redis, roomId, activeInvites);
+        List<UUID> inviteIds = inviteDetails.stream().map(StageInviteInfo::userId).toList();
+        return new StageState(speakerIds, queueIds, modIds, hostMutedIds, inviteIds, inviteDetails);
+    }
+
+    static List<StageInviteInfo> loadInviteDetails(RedisAsyncCommands<String, String> redis,
+                                                   UUID roomId,
+                                                   List<ScoredValue<String>> activeInvites) {
+        if (activeInvites.isEmpty()) {
+            return List.of();
+        }
+        String[] metaKeys = activeInvites.stream()
+                .map(sv -> inviteKey(roomId, UUID.fromString(sv.getValue())))
+                .toArray(String[]::new);
+        List<KeyValue<String, String>> metaValues = redis.mget(metaKeys).toCompletableFuture().join();
+        List<StageInviteInfo> details = new ArrayList<>(activeInvites.size());
+        for (int i = 0; i < activeInvites.size(); i++) {
+            ScoredValue<String> sv = activeInvites.get(i);
+            UUID targetUserId = UUID.fromString(sv.getValue());
+            long expiresAtMillis = (long) sv.getScore();
+            String rawMeta = i < metaValues.size() && metaValues.get(i).hasValue()
+                    ? metaValues.get(i).getValue()
+                    : null;
+            details.add(parseInviteMeta(roomId, targetUserId, expiresAtMillis, rawMeta));
+        }
+        return details;
+    }
+
+    private static StageInviteInfo parseInviteMeta(UUID roomId,
+                                                   UUID targetUserId,
+                                                   long expiresAtMillis,
+                                                   @Nullable String rawMeta) {
+        UUID inviteId = null;
+        UUID inviterId = null;
+        if (rawMeta != null && !rawMeta.isBlank()) {
+            int sep = rawMeta.indexOf('|');
+            if (sep > 0) {
+                inviteId = parseUuidOrNull(rawMeta.substring(0, sep));
+                inviterId = parseUuidOrNull(rawMeta.substring(sep + 1));
+            } else {
+                // Backward compatibility with legacy keys storing only inviterId
+                inviterId = parseUuidOrNull(rawMeta);
+            }
+        }
+        if (inviteId == null) {
+            inviteId = UUID.nameUUIDFromBytes((roomId + ":" + targetUserId + ":" + expiresAtMillis)
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        return new StageInviteInfo(inviteId, targetUserId, inviterId, Instant.ofEpochMilli(expiresAtMillis));
+    }
+
+    private static @Nullable UUID parseUuidOrNull(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     static String micMuteKey(UUID roomId) {

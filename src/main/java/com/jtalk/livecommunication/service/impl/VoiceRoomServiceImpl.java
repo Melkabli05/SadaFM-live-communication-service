@@ -59,6 +59,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private static final String FEED_CACHE = "active-rooms-feed";
     private static final String EXPANDED_FEED_CACHE = "active-rooms-feed-expanded";
     private static final String ACTIVE_ROOM_IDS_CACHE = "active-room-ids";
+
     @SuppressWarnings("unchecked")
     private static final Class<CursoredPage<VoiceRoomResponse>> FEED_PAGE = (Class<CursoredPage<VoiceRoomResponse>>) (Class<?>) CursoredPage.class;
     @SuppressWarnings("unchecked")
@@ -110,7 +111,6 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         }
         String token = gateway.generateToken(saved.id(), hostId, true);
         log.info("Created voice room {} hosted by {}", saved.id(), hostId);
-
         // A new room has nobody in it but the host on the stage, so there is nothing to read from Redis.
         VoiceRoomResponse opened = mapper.toResponse(saved, new RoomLiveStats(List.of(hostId), 0, 0));
         feed.opened(opened);
@@ -236,8 +236,12 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             return;   // already handed over, by another instance hearing the same announcement
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
+        boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
         feed.updated(toResponse(saved));
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
+        if (clearedRequests) {
+            events.announceStage(roomId, RoomEventType.STAGE_UPDATED, toUserId);
+        }
         log.info("Room {} handed from {} to {}", roomId, fromHostId, toUserId);
     }
 
@@ -257,9 +261,13 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             throw ProblemType.NOT_A_PARTICIPANT.because("User " + toUserId + " is not in this room");
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
+        boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
         VoiceRoomResponse updated = toResponse(saved);
         feed.updated(updated);
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
+        if (clearedRequests) {
+            events.announceStage(roomId, RoomEventType.STAGE_UPDATED, toUserId);
+        }
         log.info("Host of room {} transferred from {} to {}", roomId, currentHostId, toUserId);
     }
 
@@ -326,6 +334,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 VoiceRoom saved = rooms.update(room.withHost(nextHostId));
                 leases.deleteHostLease(roomId);
                 stage.clearUserMuteStates(roomId, hostId);
+                boolean clearedRequests = stage.clearStageRequestsForUser(roomId, nextHostId);
                 if (!outcome.nextHostWasOnStage()) {
                     stage.clearUserMuteStates(roomId, nextHostId);
                     gateway.setPublishPermission(roomId, nextHostId, true);
@@ -336,7 +345,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 feed.updated(toResponse(saved));
                 events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
                 events.announce(roomId, RoomEventType.HOST_TRANSFERRED, nextHostId);
-                if (!outcome.nextHostWasOnStage()) {
+                if (!outcome.nextHostWasOnStage() || clearedRequests) {
                     events.announceStage(roomId, RoomEventType.STAGE_UPDATED, nextHostId);
                 }
                 log.info("Host of room {} exited (abrupt={}); transferred host to {}", roomId, abruptExpiry, nextHostId);
@@ -372,7 +381,6 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
      * because it hands a cached {@code Optional} back wrapped in another one.
      */
     record RoomLookup(@Nullable VoiceRoom room) {
-
         Optional<VoiceRoom> asOptional() {
             return Optional.ofNullable(room);
         }

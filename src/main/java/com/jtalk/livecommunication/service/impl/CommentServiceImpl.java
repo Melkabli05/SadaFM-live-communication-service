@@ -7,6 +7,7 @@ import com.jtalk.livecommunication.domain.enums.CommentType;
 import com.jtalk.livecommunication.domain.enums.Reaction;
 import com.jtalk.livecommunication.domain.model.ChatEvent;
 import com.jtalk.livecommunication.domain.model.ChatState;
+import com.jtalk.livecommunication.domain.model.CommentMention;
 import com.jtalk.livecommunication.domain.model.RoomComment;
 import com.jtalk.livecommunication.integration.LiveKitGateway;
 import com.jtalk.livecommunication.repository.CommentRepository;
@@ -21,6 +22,9 @@ import org.zalando.problem.ThrowableProblem;
 
 import java.net.URI;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -30,8 +34,11 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 class CommentServiceImpl implements CommentService {
 
+    private static final int MAX_MENTIONS_PER_COMMENT = 10;
+
     private static final Pattern BLOCKED_IMAGE_PATTERN = Pattern.compile(
             "(?is)(data:image/|<img\\b|!\\[[^\\]]*\\]\\([^)]+\\)|https?://\\S+\\.(?:png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#]\\S*)?)");
+
     private static final Set<String> ALLOWED_GIF_HOSTS = Set.of(
             "media.tenor.com", "c.tenor.com", "media1.tenor.com",
             "media.giphy.com", "media0.giphy.com", "media1.giphy.com",
@@ -54,7 +61,7 @@ class CommentServiceImpl implements CommentService {
 
     @Override
     public RoomComment post(UUID roomId, UUID userId, CommentType type, String content, @Nullable String correctedContent,
-                            @Nullable UUID replyTo, @Nullable String tip) {
+                            @Nullable UUID replyTo, @Nullable String tip, @Nullable List<CommentMention> mentions) {
         rooms.getRequiredActiveRoom(roomId);
         String said = clean(content);
         String corrected = correctedContent == null ? null : clean(correctedContent);
@@ -82,7 +89,10 @@ class CommentServiceImpl implements CommentService {
             throw ProblemType.INVALID_COMMENT.because("Images are not supported in comments");
         }
 
-        RoomComment comment = new RoomComment(UUID.randomUUID(), userId, type, said, corrected, replyTo, clock.instant(), null, cleanedTip);
+        List<CommentMention> validatedMentions = sanitizeMentions(type, said, mentions);
+
+        RoomComment comment = new RoomComment(UUID.randomUUID(), userId, type, said, corrected, replyTo,
+                clock.instant(), null, cleanedTip, validatedMentions);
         switch (comments.post(roomId, userId, comment)) {
             case NOT_IN_ROOM -> throw notInRoom(roomId, userId);
             case MUTED -> throw ProblemType.CHAT_MUTED.because("The host has muted you in this room's chat");
@@ -188,6 +198,46 @@ class CommentServiceImpl implements CommentService {
         } else {
             throw ProblemType.COMMENT_NOT_FOUND.because("Comment " + commentId + " is not in this room's chat");
         }
+    }
+
+    private static @Nullable List<CommentMention> sanitizeMentions(CommentType type,
+                                                                   String said,
+                                                                   @Nullable List<CommentMention> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        if (type != CommentType.TEXT) {
+            throw ProblemType.INVALID_COMMENT.because("Mentions are only supported on text comments");
+        }
+        if (raw.size() > MAX_MENTIONS_PER_COMMENT) {
+            throw ProblemType.INVALID_COMMENT.because("A comment can contain at most " + MAX_MENTIONS_PER_COMMENT + " mentions");
+        }
+        List<CommentMention> sorted = raw.stream()
+                .sorted(Comparator.comparingInt(CommentMention::offset))
+                .toList();
+        List<CommentMention> cleaned = new ArrayList<>(sorted.size());
+        int lastEnd = 0;
+        for (CommentMention mention : sorted) {
+            if (mention == null || mention.userId() == null) {
+                continue;
+            }
+            int offset = mention.offset();
+            int length = mention.length();
+            if (offset < lastEnd || length < 2 || offset + length > said.length() || said.charAt(offset) != '@') {
+                continue;
+            }
+            String cleanUsername = mention.username() == null ? null : TextSanitizer.cleanSingleLine(mention.username());
+            if (cleanUsername != null && cleanUsername.isEmpty()) {
+                cleanUsername = null;
+            }
+            String cleanDisplayName = mention.displayName() == null ? null : TextSanitizer.cleanSingleLine(mention.displayName());
+            if (cleanDisplayName != null && cleanDisplayName.isEmpty()) {
+                cleanDisplayName = null;
+            }
+            cleaned.add(new CommentMention(mention.userId(), offset, length, cleanUsername, cleanDisplayName));
+            lastEnd = offset + length;
+        }
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private static ThrowableProblem notInRoom(UUID roomId, UUID userId) {

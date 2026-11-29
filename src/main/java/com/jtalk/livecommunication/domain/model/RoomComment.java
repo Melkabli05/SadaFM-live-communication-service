@@ -6,6 +6,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -15,10 +16,20 @@ import java.util.UUID;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Serdeable
 public record RoomComment(UUID id, UUID authorId, CommentType type, String content, @Nullable String correctedContent,
-                          @Nullable UUID replyTo, Instant createdAt, @Nullable Instant pinnedAt, @Nullable String tip) {
+                          @Nullable UUID replyTo, Instant createdAt, @Nullable Instant pinnedAt, @Nullable String tip,
+                          @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<CommentMention> mentions) {
+
+    public RoomComment {
+        mentions = mentions == null || mentions.isEmpty() ? null : List.copyOf(mentions);
+    }
 
     public RoomComment(UUID id, UUID authorId, CommentType type, String content, @Nullable String correctedContent,
                        @Nullable UUID replyTo, Instant createdAt, @Nullable Instant pinnedAt) {
-        this(id, authorId, type, content, correctedContent, replyTo, createdAt, pinnedAt, null);
+        this(id, authorId, type, content, correctedContent, replyTo, createdAt, pinnedAt, null, null);
+    }
+
+    public RoomComment(UUID id, UUID authorId, CommentType type, String content, @Nullable String correctedContent,
+                       @Nullable UUID replyTo, Instant createdAt, @Nullable Instant pinnedAt, @Nullable String tip) {
+        this(id, authorId, type, content, correctedContent, replyTo, createdAt, pinnedAt, tip, null);
     }
 }

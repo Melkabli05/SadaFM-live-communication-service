@@ -3,10 +3,12 @@ package com.jtalk.livecommunication.service;
 import com.jtalk.livecommunication.domain.enums.CommentType;
 import com.jtalk.livecommunication.domain.enums.Reaction;
 import com.jtalk.livecommunication.domain.model.ChatState;
+import com.jtalk.livecommunication.domain.model.CommentMention;
 import com.jtalk.livecommunication.domain.model.RoomComment;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 /** A room's chat: comments and corrections from the people in it, a topic and the host's moderation. Kept in Redis, told to the room as events. */
@@ -21,11 +23,17 @@ public interface CommentService {
      */
     default RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
                              @Nullable String correctedContent, @Nullable UUID replyTo) {
-        return post(roomId, userId, type, content, correctedContent, replyTo, null);
+        return post(roomId, userId, type, content, correctedContent, replyTo, null, null);
+    }
+
+    default RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
+                             @Nullable String correctedContent, @Nullable UUID replyTo, @Nullable String tip) {
+        return post(roomId, userId, type, content, correctedContent, replyTo, tip, null);
     }
 
     RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
-                     @Nullable String correctedContent, @Nullable UUID replyTo, @Nullable String tip);
+                     @Nullable String correctedContent, @Nullable UUID replyTo, @Nullable String tip,
+                     @Nullable List<CommentMention> mentions);
 
     /**
      * Makes {@code reaction} this person's reaction to the comment, replacing the one they had (a person has one per comment); the room is told

@@ -42,7 +42,8 @@ class CommentController {
     @Post
     @Status(HttpStatus.CREATED)
     RoomComment post(UUID roomId, @CurrentUser UUID userId, @Body @Valid PostCommentRequest request) {
-        return comments.post(roomId, userId, request.type(), request.content(), request.correctedContent(), request.replyTo(), request.tip());
+        return comments.post(roomId, userId, request.type(), request.content(), request.correctedContent(),
+                request.replyTo(), request.tip(), request.mentions());
     }
 
     /** Reacts to a comment, with the one reaction a person has to it: a different one replaces theirs. */

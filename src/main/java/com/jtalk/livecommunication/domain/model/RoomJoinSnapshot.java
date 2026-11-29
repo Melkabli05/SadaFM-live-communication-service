@@ -18,11 +18,19 @@ public record RoomJoinSnapshot(
         List<UUID> hostMuted,
         List<UUID> moderators,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<StageInviteInfo> pendingInviteDetails,
         ChatState chat) {
 
     public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
                             List<UUID> handRaiseQueue, List<ParticipantPreview> handRaiseProfiles,
                             List<UUID> hostMuted, List<UUID> moderators, ChatState chat) {
-        this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators, null, chat);
+        this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators, null, null, chat);
+    }
+
+    public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
+                            List<UUID> handRaiseQueue, List<ParticipantPreview> handRaiseProfiles,
+                            List<UUID> hostMuted, List<UUID> moderators,
+                            @Nullable List<UUID> pendingInvites, ChatState chat) {
+        this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators, pendingInvites, null, chat);
     }
 }

@@ -1,6 +1,7 @@
 package com.jtalk.livecommunication.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.jtalk.livecommunication.domain.model.StageInviteInfo;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 
@@ -13,4 +14,5 @@ public record StageResponse(
         List<UUID> speakers,
         List<UUID> handRaiseQueue,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> hostMuted,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites) {}
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<StageInviteInfo> pendingInviteDetails) {}

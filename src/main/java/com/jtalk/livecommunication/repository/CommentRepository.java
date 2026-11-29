@@ -50,7 +50,6 @@ public class CommentRepository extends RedisRepository {
 
     /** What reacting came to: {@code previous} is what the person reacted with before, when it changed. */
     public record Reacted(Outcome outcome, @Nullable Reaction previous) {
-
         public enum Outcome {
             CHANGED, UNCHANGED, NOT_IN_ROOM, MUTED, NO_SUCH_COMMENT
         }
@@ -124,7 +123,6 @@ public class CommentRepository extends RedisRepository {
         PendingChat pending = requestChat(redis, roomId, userId);
         RedisFuture<Set<String>> everyoneMuted = host ? redis.smembers(mutedKey(roomId)) : null;
         await(joined);
-
         Double lastSeen = joined.toCompletableFuture().join();
         if (lastSeen == null || lastSeen < presence.freshnessCutoff().toEpochMilli()) {
             return Optional.empty();
@@ -248,7 +246,8 @@ public class CommentRepository extends RedisRepository {
             if (maybe.isPresent() && maybe.get().id().equals(commentId)) {
                 RoomComment comment = maybe.get();
                 RoomComment pinned = new RoomComment(comment.id(), comment.authorId(), comment.type(), comment.content(),
-                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), java.time.Instant.now(), comment.tip());
+                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), java.time.Instant.now(),
+                        comment.tip(), comment.mentions());
                 String newRaw = write(pinned);
                 return connection.sync().lset(commentsKey(roomId), allComments.indexOf(raw), newRaw) != null;
             }
@@ -263,7 +262,8 @@ public class CommentRepository extends RedisRepository {
             if (maybe.isPresent() && maybe.get().id().equals(commentId)) {
                 RoomComment comment = maybe.get();
                 RoomComment unpinned = new RoomComment(comment.id(), comment.authorId(), comment.type(), comment.content(),
-                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), null, comment.tip());
+                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), null,
+                        comment.tip(), comment.mentions());
                 String newRaw = write(unpinned);
                 return connection.sync().lset(commentsKey(roomId), allComments.indexOf(raw), newRaw) != null;
             }
