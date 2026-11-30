@@ -47,7 +47,3 @@ services:
         sync: false
       - key: REDIS_URI
         sync: false
-      # GIF search (Giphy): the key lives in the dashboard; without it the endpoint
-      # falls back to the curated list.
-      - key: GIPHY_API_KEY
-        sync: false

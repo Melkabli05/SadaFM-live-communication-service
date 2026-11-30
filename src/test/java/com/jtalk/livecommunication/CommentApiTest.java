@@ -407,12 +407,21 @@ class CommentApiTest extends ApiTestBase {
     @Test
     void gifCommentsRequireApprovedProviderUrl() {
         String room = roomWithPeople();
-        String approved = "https://media.giphy.com/media/111ebonMs90YLu/giphy.gif";
+        String approved = "https://static.klipy.com/media/abc123.gif";
         Map<String, Object> posted = comment(room, "alice", Map.of("type", "GIF", "content", approved));
         assertEquals("GIF", posted.get("type"));
         assertEquals(approved, posted.get("content"));
 
+        Map<String, Object> sized = comment(room, "alice",
+                Map.of("type", "GIF", "content", approved, "width", 480, "height", 270));
+        assertEquals(480, sized.get("width"));
+        assertEquals(270, sized.get("height"));
+
         assertProblem(HttpStatus.BAD_REQUEST, "invalid-comment",
                 () -> comment(room, "alice", Map.of("type", "GIF", "content", "https://evil.example.com/test.gif")));
+        // The old providers are no longer approved.
+        assertProblem(HttpStatus.BAD_REQUEST, "invalid-comment",
+                () -> comment(room, "alice",
+                        Map.of("type", "GIF", "content", "https://media.giphy.com/media/111ebonMs90YLu/giphy.gif")));
     }
 }

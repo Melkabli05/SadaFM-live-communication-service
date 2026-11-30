@@ -39,10 +39,9 @@ class CommentServiceImpl implements CommentService {
     private static final Pattern BLOCKED_IMAGE_PATTERN = Pattern.compile(
             "(?is)(data:image/|<img\\b|!\\[[^\\]]*\\]\\([^)]+\\)|https?://\\S+\\.(?:png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#]\\S*)?)");
 
-    private static final Set<String> ALLOWED_GIF_HOSTS = Set.of(
-            "media.tenor.com", "c.tenor.com", "media1.tenor.com",
-            "media.giphy.com", "media0.giphy.com", "media1.giphy.com",
-            "media2.giphy.com", "media3.giphy.com", "media4.giphy.com", "i.giphy.com");
+    // GIFs come from KLIPY only (the frontend searches KLIPY directly); any other
+    // host — including the old Tenor/Giphy CDNs — is rejected with 400.
+    private static final Set<String> ALLOWED_GIF_HOSTS = Set.of("static.klipy.com");
 
     private final VoiceRoomService rooms;
     private final CommentRepository comments;
@@ -61,7 +60,8 @@ class CommentServiceImpl implements CommentService {
 
     @Override
     public RoomComment post(UUID roomId, UUID userId, CommentType type, String content, @Nullable String correctedContent,
-                            @Nullable UUID replyTo, @Nullable String tip, @Nullable List<CommentMention> mentions) {
+                            @Nullable UUID replyTo, @Nullable String tip, @Nullable List<CommentMention> mentions,
+                            @Nullable Integer width, @Nullable Integer height) {
         rooms.getRequiredActiveRoom(roomId);
         String said = clean(content);
         String corrected = correctedContent == null ? null : clean(correctedContent);
@@ -89,10 +89,14 @@ class CommentServiceImpl implements CommentService {
             throw ProblemType.INVALID_COMMENT.because("Images are not supported in comments");
         }
 
+        if ((width != null && width < 1) || (height != null && height < 1)) {
+            throw ProblemType.INVALID_COMMENT.because("GIF dimensions must be positive");
+        }
+
         List<CommentMention> validatedMentions = sanitizeMentions(type, said, mentions);
 
         RoomComment comment = new RoomComment(UUID.randomUUID(), userId, type, said, corrected, replyTo,
-                clock.instant(), null, cleanedTip, validatedMentions);
+                clock.instant(), null, cleanedTip, validatedMentions, width, height);
         switch (comments.post(roomId, userId, comment)) {
             case NOT_IN_ROOM -> throw notInRoom(roomId, userId);
             case MUTED -> throw ProblemType.CHAT_MUTED.because("The host has muted you in this room's chat");

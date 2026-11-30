@@ -23,17 +23,17 @@ public interface CommentService {
      */
     default RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
                              @Nullable String correctedContent, @Nullable UUID replyTo) {
-        return post(roomId, userId, type, content, correctedContent, replyTo, null, null);
+        return post(roomId, userId, type, content, correctedContent, replyTo, null, null, null, null);
     }
 
     default RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
                              @Nullable String correctedContent, @Nullable UUID replyTo, @Nullable String tip) {
-        return post(roomId, userId, type, content, correctedContent, replyTo, tip, null);
+        return post(roomId, userId, type, content, correctedContent, replyTo, tip, null, null, null);
     }
 
     RoomComment post(@NonNull UUID roomId, @NonNull UUID userId, @NonNull CommentType type, @NonNull String content,
                      @Nullable String correctedContent, @Nullable UUID replyTo, @Nullable String tip,
-                     @Nullable List<CommentMention> mentions);
+                     @Nullable List<CommentMention> mentions, @Nullable Integer width, @Nullable Integer height);
 
     /**
      * Makes {@code reaction} this person's reaction to the comment, replacing the one they had (a person has one per comment); the room is told
