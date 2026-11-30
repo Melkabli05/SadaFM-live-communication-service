@@ -43,7 +43,7 @@ class RoomFeedTest extends ApiTestBase {
 
     private Watch watch(String userName, String uri) {
         List<Map<String, Object>> received = new CopyOnWriteArrayList<>();
-        Disposable subscription = Flux.from(sse.eventStream(HttpRequest.GET(uri).bearerAuth(token(userName)), MAP))
+        Disposable subscription = Flux.from(sse.eventStream(withDpop(HttpRequest.GET(uri), userName), MAP))
                 .map(Event::getData)
                 .subscribe(received::add);
         return new Watch(received, subscription);
@@ -92,11 +92,11 @@ class RoomFeedTest extends ApiTestBase {
             assertEquals("Morning chat", room(opened).get("title"));
             assertEquals(id("host").toString(), room(opened).get("hostId"));
 
-            http.exchange(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Evening chat")).bearerAuth(token("host")));
+            http.exchange(withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Evening chat")), "host"));
             await("ROOM_UPDATED", 5_000, () -> !watch.of("ROOM_UPDATED").isEmpty());
             assertEquals("Evening chat", room(watch.of("ROOM_UPDATED").get(0)).get("title"));
 
-            http.exchange(HttpRequest.DELETE(path(roomId, "")).bearerAuth(token("host")));
+            http.exchange(withDpop(HttpRequest.DELETE(path(roomId, "")), "host"));
             await("ROOM_CLOSED", 5_000, () -> !watch.of("ROOM_CLOSED").isEmpty());
             assertEquals(roomId, watch.of("ROOM_CLOSED").get(0).get("roomId"));
             assertNull(watch.of("ROOM_CLOSED").get(0).get("room"));

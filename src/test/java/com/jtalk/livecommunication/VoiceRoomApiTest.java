@@ -93,17 +93,15 @@ class VoiceRoomApiTest extends ApiTestBase {
         assertTrue(preview.stream().noneMatch(item -> id("host").toString().equals(item.get("userId"))));
         assertTrue(preview.stream().allMatch(item -> item.get("displayName") == null));
 
-        var page = http.retrieve(HttpRequest.GET(path(room, "/participants/audience?cursor=" + first.get("nextCursor")))
-                .bearerAuth(token("host")), MAP);
+        var page = http.retrieve(withDpop(HttpRequest.GET(path(room, "/participants/audience?cursor=" + first.get("nextCursor"))), "host"), MAP);
         var next = (List<Map<String, Object>>) page.get("audiencePreview");
         assertEquals(20, next.size());
         var ids = new HashSet<>(preview.stream().map(item -> item.get("userId")).toList());
         assertTrue(next.stream().noneMatch(item -> ids.contains(item.get("userId"))));
         assertProblem(HttpStatus.FORBIDDEN, "not-in-room", () -> http.exchange(
-                HttpRequest.GET(path(room, "/participants/audience")).bearerAuth(token("outsider"))));
+                withDpop(HttpRequest.GET(path(room, "/participants/audience")), "outsider")));
         redis.sync().zrem("voiceroom:{" + room + "}:presence", (String) first.get("nextCursor"));
-        var expired = http.retrieve(HttpRequest.GET(path(room, "/participants/audience?cursor=" + first.get("nextCursor")))
-                .bearerAuth(token("host")), MAP);
+        var expired = http.retrieve(withDpop(HttpRequest.GET(path(room, "/participants/audience?cursor=" + first.get("nextCursor"))), "host"), MAP);
         assertEquals(List.of(), expired.get("audiencePreview"));
         assertEquals(false, expired.get("hasMoreAudience"));
         redis.sync().del("user:profile:{" + id("host") + "}");
@@ -114,7 +112,7 @@ class VoiceRoomApiTest extends ApiTestBase {
         String room = createRoom("host", "Reconnect", 6);
         var url = path(room, "/participants/snapshot");
         assertProblem(HttpStatus.FORBIDDEN, "not-in-room", () -> http.exchange(
-                HttpRequest.GET(url).bearerAuth(token("outsider"))));
+                withDpop(HttpRequest.GET(url), "outsider")));
 
         join(room, "host");
         seatSpeaker(room, "guest");
@@ -125,7 +123,7 @@ class VoiceRoomApiTest extends ApiTestBase {
         String leaseKey = "voiceroom:{" + room + "}:lease:" + guestId;
         redis.sync().set(leaseKey, "1");
 
-        var result = http.retrieve(HttpRequest.GET(url).bearerAuth(token("guest")), MAP);
+        var result = http.retrieve(withDpop(HttpRequest.GET(url), "guest"), MAP);
         assertEquals("SPEAKER", result.get("role"));
         assertFalse(result.containsKey("mediaToken"));
         var snapshot = (Map<?, ?>) result.get("snapshot");
@@ -209,7 +207,7 @@ class VoiceRoomApiTest extends ApiTestBase {
         gateway.createRoomFailure = ProblemType.MEDIA_SERVER_UNREACHABLE.because("LiveKit is down");
 
         assertProblem(HttpStatus.BAD_GATEWAY, "media-server-unreachable", () -> http.exchange(
-                HttpRequest.POST("/api/v1/voice-rooms", body).bearerAuth(token("host")), MAP));
+                withDpop(HttpRequest.POST("/api/v1/voice-rooms", body), "host"), MAP));
 
         assertEquals(List.of(), listRooms("?targetLanguage=or&size=50"), "the row is rolled back, so discovery never shows a room with no stage");
         gateway.createRoomFailure = null;
@@ -251,9 +249,9 @@ class VoiceRoomApiTest extends ApiTestBase {
         String roomId = createRoom("host", "Old title", 4);
         gateway.events.clear();
 
-        http.exchange(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "New title", "topic", "Travel", "maxStageSeats", 3)).bearerAuth(token("host")));
+        http.exchange(withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "New title", "topic", "Travel", "maxStageSeats", 3)), "host"));
         assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> http.exchange(
-                HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Hijack")).bearerAuth(token("alice"))));
+                withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Hijack")), "alice")));
 
         var told = gateway.events.stream().filter(e -> e.type() == com.sadafm.livecommunication.domain.enums.RoomEventType.ROOM_UPDATED).toList();
         assertEquals(1, told.size(), "told once, and not for an update that was refused");
@@ -265,25 +263,23 @@ class VoiceRoomApiTest extends ApiTestBase {
     void hostCanUpdateRoomSettingsAndNobodyElse() {
         String roomId = createRoom("host", "Old title", 4);
 
-        Map<String, Object> updated = http.retrieve(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "  New title ", "topic", "Travel", "maxStageSeats", 3))
-                .bearerAuth(token("host")), MAP);
+        Map<String, Object> updated = http.retrieve(withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "  New title ", "topic", "Travel", "maxStageSeats", 3)), "host"), MAP);
         assertEquals("New title", updated.get("title"));
         assertEquals("Travel", updated.get("topic"));
         assertEquals(3, updated.get("maxStageSeats"));
 
-        Map<String, Object> renamedOnly = http.retrieve(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Only title"))
-                .bearerAuth(token("host")), MAP);
+        Map<String, Object> renamedOnly = http.retrieve(withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Only title")), "host"), MAP);
         assertEquals(3, renamedOnly.get("maxStageSeats"), "a partial update keeps what is not sent");
         assertEquals("Travel", renamedOnly.get("topic"));
 
         assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> http.exchange(
-                HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Hijack")).bearerAuth(token("alice"))));
+                withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "Hijack")), "alice")));
         assertProblem(HttpStatus.BAD_REQUEST, null, () -> http.exchange(
-                HttpRequest.PATCH(path(roomId, ""), Map.of("title", "   ")).bearerAuth(token("host"))));
+                withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "   ")), "host")));
         assertProblem(HttpStatus.BAD_REQUEST, null, () -> http.exchange(
-                HttpRequest.PATCH(path(roomId, ""), Map.of("maxStageSeats", 99)).bearerAuth(token("host"))));
+                withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("maxStageSeats", 99)), "host")));
         assertProblem(HttpStatus.BAD_REQUEST, null, () -> http.exchange(
-                HttpRequest.PATCH(path(roomId, ""), Map.of("maxStageSeats", 1)).bearerAuth(token("host"))));
+                withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("maxStageSeats", 1)), "host")));
         assertEquals("Only title", getRoom(roomId).get("title"));
     }
 
@@ -370,7 +366,7 @@ class VoiceRoomApiTest extends ApiTestBase {
     @Test
     void theCallerIsTheUserIdClaimNotTheSubject() {
         var body = Map.of("title", "Auth0 host", "targetLanguage", "en", "nativeLanguage", "ar");
-        var created = http.retrieve(HttpRequest.POST("/api/v1/voice-rooms", body).bearerAuth(FakeAuth0.sign(userToken("auth0host"))), MAP);
+        var created = http.retrieve(withDpop(HttpRequest.POST("/api/v1/voice-rooms", body), "auth0host"), MAP);
         assertEquals(id("auth0host").toString(), ((Map<?, ?>) created.get("room")).get("hostId"), "the subject was auth0|<uuid>");
     }
 
@@ -378,7 +374,7 @@ class VoiceRoomApiTest extends ApiTestBase {
     void validationErrorsAreProblemDetails() {
         Map<String, Object> body = new HashMap<>(Map.of("title", " ", "targetLanguage", "en", "nativeLanguage", "ar", "maxStageSeats", 99));
         var ex = assertThrows(HttpClientResponseException.class, () -> http.exchange(
-                HttpRequest.POST("/api/v1/voice-rooms", body).bearerAuth(token("host")), MAP));
+                withDpop(HttpRequest.POST("/api/v1/voice-rooms", body), "host"), MAP));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("application/problem+json", ex.getResponse().getContentType().orElseThrow().toString());
     }

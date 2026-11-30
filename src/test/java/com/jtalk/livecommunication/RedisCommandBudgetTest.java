@@ -45,7 +45,7 @@ class RedisCommandBudgetTest extends ApiTestBase {
 
         List<String> commands = redis.during(() -> listRooms("?targetLanguage=bu&size=50"));
 
-        assertEquals(3 * 3, commands.size(), "ZRANGE + ZCARD + ZCOUNT per room, pipelined, no per-room round trips beyond that");
+        assertEquals(3 * 3 + 1, commands.size(), "ZRANGE + ZCARD + ZCOUNT per room, pipelined, no per-room round trips beyond that — plus the DPoP replay claim");
         assertEquals(HttpStatus.OK, http.exchange(io.micronaut.http.HttpRequest.GET("/api/v1/voice-rooms?targetLanguage=bu")).status());
     }
 }

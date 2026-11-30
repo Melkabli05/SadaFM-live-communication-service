@@ -60,18 +60,18 @@ class PerformanceBudgetTest extends ApiTestBase {
     }
 
     @Test
-    void theStageIsReadInOneRoundTrip() {
+    void theStageIsReadInTwoRoundTrips() {
         String room = roomWithListeners(3);
 
         Cost stage = cost(() -> getStage(room));
 
-        assertEquals(1, stage.redis().roundTrips(), "the speakers and the hand-raise queue are read together: " + stage.redis());
-        assertEquals(2, stage.redis().commands().size());
+        assertEquals(2, stage.redis().roundTrips(), "the DPoP replay claim, then the speakers and the hand-raise queue read together: " + stage.redis());
+        assertEquals(3, stage.redis().commands().size());
         assertEquals(0, stage.sql());
     }
 
     @Test
-    void theParticipantListIsTwoRoundTripsHoweverManyPeopleAreInTheRoom() {
+    void theParticipantListIsThreeRoundTripsHoweverManyPeopleAreInTheRoom() {
         String room = roomWithListeners(3);
         Cost few = cost(() -> getParticipants(room));
         for (int i = 3; i < 25; i++) {
@@ -80,9 +80,9 @@ class PerformanceBudgetTest extends ApiTestBase {
 
         Cost many = cost(() -> getParticipants(room));
 
-        assertEquals(2, few.redis().roundTrips(), "stage and presence together, then the leases of exactly those people: " + few.redis());
+        assertEquals(3, few.redis().roundTrips(), "the DPoP replay claim, then stage and presence together, then the leases of exactly those people: " + few.redis());
         assertEquals(few.redis().commands(), many.redis().commands(), "no lookup per person: the leases are one MGET for everyone");
-        assertEquals(2, many.redis().roundTrips());
+        assertEquals(3, many.redis().roundTrips());
         assertEquals(0, many.sql());
         assertEquals(26, getParticipants(room).size());
     }
@@ -101,9 +101,9 @@ class PerformanceBudgetTest extends ApiTestBase {
         Cost takeSeat = cost(() -> post(room, "/stage/join", "listener-3"));
         Cost leaveSeat = cost(() -> postEmpty(room, "/stage/leave", "listener-3"));
 
-        assertEquals(3, raiseHand.redis().roundTrips(), "are they in the room, the hand goes up, then the stage is read once to tell the room: " + raiseHand.redis());
-        assertTrue(takeSeat.redis().roundTrips() <= 6, "are they in the room, moderator check, claim the seat, clear stale mutes, read the stage to tell the room, read the room's numbers: " + takeSeat.redis());
-        assertTrue(leaveSeat.redis().roundTrips() <= 3, leaveSeat.redis().toString());
+        assertEquals(4, raiseHand.redis().roundTrips(), "the DPoP replay claim, then are they in the room, the hand goes up, then the stage is read once to tell the room: " + raiseHand.redis());
+        assertTrue(takeSeat.redis().roundTrips() <= 7, "are they in the room, moderator check, claim the seat, clear stale mutes, read the stage to tell the room, read the room's numbers: " + takeSeat.redis());
+        assertTrue(leaveSeat.redis().roundTrips() <= 4, leaveSeat.redis().toString());
         assertEquals(0, raiseHand.sql() + takeSeat.sql() + leaveSeat.sql(), "the room is cached");
     }
 
@@ -114,8 +114,8 @@ class PerformanceBudgetTest extends ApiTestBase {
         Cost listener = cost(() -> join(room, "newcomer"));
         Cost host = cost(() -> join(room, "host"));
 
-        assertEquals(2, listener.redis().roundTrips(), listener.redis().toString());
-        assertEquals(3, host.redis().roundTrips(), host.redis().toString());
+        assertEquals(3, listener.redis().roundTrips(), listener.redis().toString());
+        assertEquals(4, host.redis().roundTrips(), host.redis().toString());
         assertEquals(1, listener.redis().count("EVALSHA"), "one script both registers presence and reads the snapshot");
         assertEquals(0, listener.redis().count("SMEMBERS"));
         assertTrue(listener.redis().count("HMGET") <= 33);
@@ -123,12 +123,12 @@ class PerformanceBudgetTest extends ApiTestBase {
     }
 
     @Test
-    void leavingARoomIsOneRoundTrip() {
+    void leavingARoomIsTwoRoundTrips() {
         String room = roomWithListeners(3);
 
         Cost leave = cost(() -> postEmpty(room, "/participants/leave", "listener-0"));
 
-        assertEquals(1, leave.redis().roundTrips(), "presence, hand and seat in one go: " + leave.redis());
+        assertEquals(2, leave.redis().roundTrips(), "the DPoP replay claim, then presence, hand and seat in one go: " + leave.redis());
         assertEquals(0, leave.sql());
     }
 
@@ -137,7 +137,7 @@ class PerformanceBudgetTest extends ApiTestBase {
         Cost open = cost(() -> createRoom("fresh-host", "Fresh", 4));
 
         assertEquals(2, open.sql(), "look for the host's open room, then save: " + open);
-        assertTrue(open.redis().roundTrips() <= 3, "the stage and solo timer are set up without reads (the rest is the hallways being told): " + open.redis());
+        assertTrue(open.redis().roundTrips() <= 4, "the stage and solo timer are set up without reads (the rest is the hallways being told): " + open.redis());
     }
 
     @Test
@@ -148,8 +148,8 @@ class PerformanceBudgetTest extends ApiTestBase {
                 "secondaryTrackSidsToDrop", java.util.List.of("TR_a"), "primaryTrackSidsToKeep", java.util.List.of("TR_b"))));
         Cost kick = cost(() -> delete(room, "/participants/" + id("listener-1"), "host"));
 
-        assertEquals(2, network.redis().roundTrips(), "are they in the room, then the four commands together: " + network.redis());
-        assertTrue(kick.redis().roundTrips() <= 4, "ban in one, leaving in one, then telling the room: " + kick.redis());
+        assertEquals(3, network.redis().roundTrips(), "the DPoP replay claim, then are they in the room, then the four commands together: " + network.redis());
+        assertTrue(kick.redis().roundTrips() <= 5, "ban in one, leaving in one, then telling the room: " + kick.redis());
     }
 
     @Test
@@ -169,16 +169,16 @@ class PerformanceBudgetTest extends ApiTestBase {
     }
 
     @Test
-    void commentingAndReadingTheChatAreOneRoundTripEach() {
+    void commentingAndReadingTheChatAreTwoRoundTripsEach() {
         String room = roomWithListeners(2);
         postJson(room, "/comments", "listener-0", Map.of("type", "TEXT", "content", "warm up the script"));   // the first call also sends the script
 
         Cost post = cost(() -> postJson(room, "/comments", "listener-1", Map.of("type", "TEXT", "content", "hello")));
-        Cost read = cost(() -> http.retrieve(HttpRequest.GET("/api/v1/voice-rooms/" + room + "/comments").bearerAuth(token("listener-1")), MAP));
+        Cost read = cost(() -> http.retrieve(withDpop(HttpRequest.GET("/api/v1/voice-rooms/" + room + "/comments"), "listener-1"), MAP));
 
-        assertEquals(1, post.redis().roundTrips(), "one script: in the room? muted? too fast? then keep it: " + post.redis());
-        assertEquals(1, post.redis().commands().size());
-        assertEquals(1, read.redis().roundTrips(), "in the room, the comments, the topic and whether they are muted, together: " + read.redis());
+        assertEquals(2, post.redis().roundTrips(), "the DPoP replay claim, then one script: in the room? muted? too fast? then keep it: " + post.redis());
+        assertEquals(2, post.redis().commands().size());
+        assertEquals(2, read.redis().roundTrips(), "the DPoP replay claim, then in the room, the comments, the topic and whether they are muted, together: " + read.redis());
         assertEquals(0, post.sql() + read.sql(), "chat never touches the database");
     }
 
@@ -212,7 +212,7 @@ class PerformanceBudgetTest extends ApiTestBase {
         String room = roomWithListeners(1);
         assertEquals("Budget", getRoom(room).get("title"));
 
-        http.exchange(HttpRequest.PATCH("/api/v1/voice-rooms/" + room, Map.of("title", "Renamed")).bearerAuth(token("host")), MAP);
+        http.exchange(withDpop(HttpRequest.PATCH("/api/v1/voice-rooms/" + room, Map.of("title", "Renamed")), "host"), MAP);
 
         assertEquals("Renamed", getRoom(room).get("title"), "the cache is evicted on a write, not left to expire");
     }

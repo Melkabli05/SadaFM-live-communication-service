@@ -21,20 +21,19 @@ class LivePresenceApiTest extends ApiTestBase {
         post(roomId, "/participants/join", "guest");
 
         Map<String, Object> hostPresence = http.retrieve(
-                HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("host")).bearerAuth(token("viewer")), MAP);
+                withDpop(HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("host")), "viewer"), MAP);
         assertEquals(id("host").toString(), hostPresence.get("userId"));
         assertTrue((Boolean) hostPresence.get("live"));
         assertEquals(roomId, hostPresence.get("roomId"));
 
         Map<String, Object> offlinePresence = http.retrieve(
-                HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("offline")).bearerAuth(token("viewer")), MAP);
+                withDpop(HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("offline")), "viewer"), MAP);
         assertFalse((Boolean) offlinePresence.get("live"));
         assertNull(offlinePresence.get("roomId"));
 
         List<Map<String, Object>> batch = http.retrieve(
-                HttpRequest.POST("/api/v1/voice-rooms/presence/batch",
-                                Map.of("userIds", List.of(id("host"), id("guest"), id("offline"))))
-                        .bearerAuth(token("viewer")),
+                withDpop(HttpRequest.POST("/api/v1/voice-rooms/presence/batch",
+                                Map.of("userIds", List.of(id("host"), id("guest"), id("offline")))), "viewer"),
                 MAP_LIST);
         assertEquals(3, batch.size());
         assertTrue((Boolean) batch.get(0).get("live"));
@@ -46,7 +45,7 @@ class LivePresenceApiTest extends ApiTestBase {
 
         postEmpty(roomId, "/participants/leave", "guest");
         Map<String, Object> afterLeave = http.retrieve(
-                HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("guest")).bearerAuth(token("viewer")), MAP);
+                withDpop(HttpRequest.GET("/api/v1/voice-rooms/presence/" + id("guest")), "viewer"), MAP);
         assertFalse((Boolean) afterLeave.get("live"));
         assertNull(afterLeave.get("roomId"));
     }
