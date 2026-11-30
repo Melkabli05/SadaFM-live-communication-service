@@ -31,3 +31,23 @@ services:
         sync: false
       - key: LIVEKIT_API_SECRET
         sync: false
+      # PostgreSQL (Neon) and Redis (Upstash): values live in the Render dashboard,
+      # never in the repo. The cloud profile reads them (application-cloud.yml).
+      - key: DATASOURCES_DEFAULT_URL
+        sync: false
+      - key: DATASOURCES_DEFAULT_USERNAME
+        sync: false
+      - key: DATASOURCES_DEFAULT_PASSWORD
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_URL
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_USER
+        sync: false
+      - key: FLYWAY_DATASOURCES_DEFAULT_PASSWORD
+        sync: false
+      - key: REDIS_URI
+        sync: false
+      # GIF search (Giphy): the key lives in the dashboard; without it the endpoint
+      # falls back to the curated list.
+      - key: GIPHY_API_KEY
+        sync: false

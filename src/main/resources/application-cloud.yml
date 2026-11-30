@@ -1,12 +1,13 @@
-# The "cloud" profile: the hosted free-tier services this service runs on, hardcoded on purpose so the app starts with nothing but
+# The "cloud" profile: the hosted free-tier services this service runs on. It needs only
 #   MICRONAUT_ENVIRONMENTS=cloud   (plus AUTH0_DOMAIN, AUTH0_AUDIENCE and the LiveKit variables, see application.yml)
+# and the connection variables below, which come from the environment (Render dashboard, sync:false in render.yaml):
+#   DATASOURCES_DEFAULT_URL / _USERNAME / _PASSWORD, FLYWAY_DATASOURCES_DEFAULT_URL / _USER / _PASSWORD, REDIS_URI
 #
 #   PostgreSQL  Neon    (the app connects through Neon's pooler; Flyway migrates over the direct endpoint, because the
 #                        pooler runs PgBouncer in transaction mode, which breaks the advisory locks Flyway takes)
 #   Redis       Upstash (TLS; the app needs Lua scripts and, for grace-lease expiry, keyspace notifications)
 #
-# This repository is public, so these credentials are public too. They guard free-tier databases; if they are ever misused, rotate
-# them in the Neon and Upstash consoles and change them here. Nothing else (the tests, a plain `./gradlew run`) loads this file.
+# Nothing else (the tests, a plain `./gradlew run`) loads this file.
 
 # Hosts such as Render say which port to bind through PORT (on all interfaces, which is Micronaut's default). It is set here, not in
 # application.yml, because an explicit port there would also stop the tests from picking a random one.
@@ -16,16 +17,16 @@ micronaut:
 
 datasources:
   default:
-    url: jdbc:postgresql://ep-calm-shape-beap5h80-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require
-    username: neondb_owner
-    password: npg_zmR3lt2yPadv
+    url: ${DATASOURCES_DEFAULT_URL}
+    username: ${DATASOURCES_DEFAULT_USERNAME}
+    password: ${DATASOURCES_DEFAULT_PASSWORD}
 
 flyway:
   datasources:
     default:
-      url: jdbc:postgresql://ep-calm-shape-beap5h80.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require
-      user: neondb_owner
-      password: npg_zmR3lt2yPadv
+      url: ${FLYWAY_DATASOURCES_DEFAULT_URL}
+      user: ${FLYWAY_DATASOURCES_DEFAULT_USER}
+      password: ${FLYWAY_DATASOURCES_DEFAULT_PASSWORD}
 
 redis:
-  uri: rediss://default:gQAAAAAAAxsoAAIgcDJiOWU5ZWRhMjJkMjE0ZGJhODFmZjY0MGU2ODc4YTVlMA@proud-mayfly-203560.upstash.io:6379
+  uri: ${REDIS_URI}
