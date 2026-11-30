@@ -1,14 +1,18 @@
 # live-communication-service
 
-Real-time **voice rooms**: room lifecycle, stage (speakers + hand-raise queue), presence, grace leases
+Real-time **voice rooms** for [SadaFM](https://sadafm.com): room lifecycle, stage (speakers + hand-raise queue), presence, grace leases
 and low-bandwidth mode.
 Java 25 · Micronaut 5 · PostgreSQL · Redis · LiveKit.
+
+Live at https://live-communication-service.onrender.com (health: `GET /health/liveness`).
+
+The other SadaFM repos: [SadaFM-frontend](https://github.com/Melkabli05/SadaFM-frontend) (Angular client, deployed to sadafm.com) and [SadaFM-user-service](https://github.com/Melkabli05/SadaFM-user-service) (profiles, matchmaking, follows and blocks).
 
 
 ## Frontend
 
-The Angular client lives in its own repository: [Melkabli05/SadaFM](https://github.com/Melkabli05/SadaFM). It talks to this service over `/api`
-(its dev server proxies `/api` to `localhost:8080`) and does not depend on this repository's source.
+The Angular client lives in its own repository: [Melkabli05/SadaFM-frontend](https://github.com/Melkabli05/SadaFM-frontend). It talks to this service over `/api`
+(the relative path; in production Vercel rewrites `/api/*` to this service) and does not depend on this repository's source.
 
 ## Project structure
 
@@ -32,7 +36,7 @@ Auth0 tenant that issues the tokens and a LiveKit project:
 
 ```bash
 export AUTH0_DOMAIN=your-tenant.eu.auth0.com      # your Auth0 tenant, without https://
-export AUTH0_AUDIENCE=https://api.SadaFM.example   # the identifier of the API created in Auth0 (the same one the user service uses)
+export AUTH0_AUDIENCE=https://api.jtalk.app   # the Auth0 API identifier (the same one the user service uses; it still carries the old JTalk name — renaming it is a separate migration, and the token's audience must match it exactly)
 export LIVEKIT_URL=wss://...    # your LiveKit Cloud project (or a self-hosted server)
 export LIVEKIT_API_KEY=...
 export LIVEKIT_API_SECRET=...
