@@ -31,6 +31,9 @@ public interface VoiceRoomService {
     /** Open rooms filtered by optional targetLanguage, with speaker and host summaries expanded for the hallway feed. */
     List<VoiceRoomResponse> openRooms(@Nullable String targetLanguage);
 
+    /** The ids of {@code roomIds} the user is banned from (removed by a host): those rooms must not be shown to them. */
+    Set<UUID> bannedRoomIds(@NonNull UUID userId, @NonNull Collection<UUID> roomIds);
+
     VoiceRoomResponse getRoom(@NonNull UUID roomId, boolean expandSpeakers);
 
     /** Host-only partial update. Lowering the seat count never evicts anyone; seats just stay unavailable until freed. */

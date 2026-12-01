@@ -48,6 +48,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.sadafm.livecommunication.config.CommunicationConstants.MAX_PAGE_SIZE;
@@ -444,6 +445,11 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 mute.hostMuted(),
                 null,
                 isModerator);
+    }
+
+    @Override
+    public Set<UUID> bannedRoomIds(UUID userId, Collection<UUID> roomIds) {
+        return presence.findBannedRooms(userId, roomIds);
     }
 
     @Override

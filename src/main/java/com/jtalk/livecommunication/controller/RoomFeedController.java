@@ -57,29 +57,39 @@ class RoomFeedController {
      * closes or its numbers move. One request is all a hallway needs, and a reconnect starts again from a fresh list.
      */
     @Get(produces = MediaType.TEXT_EVENT_STREAM)
-    Flux<Event<?>> watch(@Nullable @QueryValue @Size(max = 10) String targetLanguage) {
+    Flux<Event<?>> watch(@CurrentUser UUID userId, @Nullable @QueryValue @Size(max = 10) String targetLanguage) {
         String filter = StringUtils.trimToNull(targetLanguage);
         Flux<RoomFeedEvent> listThenChanges = Flux.defer(() -> {
             Set<UUID> matchingRoomIds = ConcurrentHashMap.newKeySet();
+            // Rooms this user was removed from: hidden from the snapshot and from every later event,
+            // so a live update cannot put a banned room back on their list.
+            Set<UUID> bannedRoomIds = ConcurrentHashMap.newKeySet();
             // Listen before reading the list, so a room that opens in between is replayed after it instead of being lost.
             ConnectableFlux<RoomFeedEvent> missed = Flux.from(feed.changes()).replay(MAX_BACKLOG);
             Disposable listening = missed.connect();
             return Mono.fromCallable(() -> {
                         List<VoiceRoomResponse> open = rooms.openRooms(filter);
+                        bannedRoomIds.addAll(rooms.bannedRoomIds(userId, open.stream().map(VoiceRoomResponse::id).toList()));
+                        List<VoiceRoomResponse> visible = open.stream()
+                                .filter(room -> !bannedRoomIds.contains(room.id()))
+                                .toList();
                         if (filter != null) {
-                            open.forEach(room -> matchingRoomIds.add(room.id()));
+                            visible.forEach(room -> matchingRoomIds.add(room.id()));
                         }
-                        return RoomFeedEvent.snapshot(open);
+                        return RoomFeedEvent.snapshot(visible);
                     })
                     .subscribeOn(blocking)
-                    .concatWith(missed.filter(event -> matchesFilter(event, filter, matchingRoomIds)))
+                    .concatWith(missed.filter(event -> matchesFilter(event, filter, matchingRoomIds, bannedRoomIds)))
                     .doFinally(signal -> listening.dispose());
         });
         Flux<Event<?>> pings = Flux.interval(PING_EVERY).map(tick -> Event.of("").name("ping"));
         return Flux.merge(listThenChanges.map(Event::of), pings).onBackpressureBuffer(MAX_BACKLOG, BufferOverflowStrategy.ERROR);
     }
 
-    private static boolean matchesFilter(RoomFeedEvent event, @Nullable String filter, Set<UUID> matchingRoomIds) {
+    private static boolean matchesFilter(RoomFeedEvent event, @Nullable String filter, Set<UUID> matchingRoomIds, Set<UUID> bannedRoomIds) {
+        if (event.roomId() != null && bannedRoomIds.contains(event.roomId())) {
+            return false;
+        }
         if (filter == null) {
             return true;
         }

@@ -188,6 +188,30 @@ public class PresenceRepository extends RedisRepository {
         return connection.sync().sismember(bannedKey(roomId), userId.toString());
     }
 
+    /**
+     * Which of {@code roomIds} has {@code userId} on its banned list, in one pipelined Redis round trip.
+     * Used to hide rooms a host removed the user from when building their rooms list.
+     */
+    public Set<UUID> findBannedRooms(UUID userId, Collection<UUID> roomIds) {
+        if (roomIds.isEmpty()) {
+            return Set.of();
+        }
+        String uid = userId.toString();
+        RedisAsyncCommands<String, String> redis = connection.async();
+        Map<UUID, RedisFuture<Boolean>> pending = new LinkedHashMap<>();
+        for (UUID roomId : roomIds) {
+            pending.put(roomId, redis.sismember(bannedKey(roomId), uid));
+        }
+        await(pending.values().toArray(RedisFuture[]::new));
+        Set<UUID> banned = new HashSet<>();
+        pending.forEach((roomId, future) -> {
+            if (Boolean.TRUE.equals(future.toCompletableFuture().join())) {
+                banned.add(roomId);
+            }
+        });
+        return banned;
+    }
+
     public long count(UUID roomId) {
         Long n = connection.sync().zcount(key(roomId),
                 Range.create((double) freshnessCutoff().toEpochMilli(), Double.POSITIVE_INFINITY));

@@ -36,6 +36,7 @@ import static com.sadafm.livecommunication.config.CommunicationConstants.MAX_PAG
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Controller("/api/v1/voice-rooms")
@@ -58,12 +59,22 @@ class VoiceRoomController {
      * {@code id} as {@code afterCreatedAt} and {@code afterId}. Micronaut binds the values, no cursor token needed.
      */
     @Get
-    CursoredPage<VoiceRoomResponse> listActiveRooms(@Nullable @QueryValue @Size(max = 10) String targetLanguage,
+    CursoredPage<VoiceRoomResponse> listActiveRooms(@CurrentUser UUID userId,
+                                                    @Nullable @QueryValue @Size(max = 10) String targetLanguage,
                                                     @QueryValue(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
                                                     @Nullable @QueryValue Instant afterCreatedAt,
                                                     @Nullable @QueryValue UUID afterId,
                                                     @Nullable @QueryValue String expand) {
-        return rooms.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, "speakers".equalsIgnoreCase(expand));
+        CursoredPage<VoiceRoomResponse> page = rooms.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, "speakers".equalsIgnoreCase(expand));
+        // The list itself is shared and cached; bans are per-user, so they are filtered here, after the cache.
+        Set<UUID> banned = rooms.bannedRoomIds(userId, page.getContent().stream().map(VoiceRoomResponse::id).toList());
+        if (banned.isEmpty()) {
+            return page;
+        }
+        List<VoiceRoomResponse> visible = page.getContent().stream()
+                .filter(room -> !banned.contains(room.id()))
+                .toList();
+        return CursoredPage.of(visible, page.getPageable(), page.getCursors(), null);
     }
 
     @Get("/{roomId}")
