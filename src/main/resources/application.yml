@@ -2,9 +2,8 @@ micronaut:
   application:
     name: live-communication-service
   security:
-    # Secure by default: callers authenticate with an Auth0 access token (RS256) as a DPoP token (Authorization: DPoP <token>,
-    # RFC 9449), with a fresh proof per request in the DPoP header — a plain Bearer token is rejected. This service issues nothing:
-    # it checks the signature against Auth0's published keys (JWKS, fetched and cached by Micronaut Security),
+    # Secure by default: callers authenticate with an Auth0 access token (RS256) as a bearer token, the same one the user service accepts.
+    # This service issues nothing: it checks the signature against Auth0's published keys (JWKS, fetched and cached by Micronaut Security),
     # the issuer, the audience (this API's identifier in Auth0) and the expiry. Set AUTH0_DOMAIN (e.g. your-tenant.eu.auth0.com) and AUTH0_AUDIENCE.
     authentication: bearer
     token:
@@ -32,7 +31,7 @@ micronaut:
         web:
           allowed-origins-regex: ${CORS_ALLOWED_ORIGINS:.*}
           allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-          allowed-headers: [Authorization, Content-Type, DPoP]
+          allowed-headers: [Authorization, Content-Type]
           max-age: 3600
 
   caches:
@@ -76,12 +75,3 @@ endpoints:
     enabled: true
     sensitive: false
     details-visible: AUTHENTICATED
-
-# DPoP proof verification (RFC 9449), see DpopProofValidator: a proof may be at most 60 s old and 30 s in the future,
-# a proof's jti stays claimed in Redis for 300 s, and only ES256 proofs are accepted (all the Auth0 SPA SDK generates).
-# No nonce flow is used, so no DPoP-Nonce / WWW-Authenticate challenge headers are exposed.
-dpop:
-  max-proof-age: 60s
-  future-leeway: 30s
-  replay-ttl: 300s
-  allowed-algs: [ES256]

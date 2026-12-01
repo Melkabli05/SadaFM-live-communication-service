@@ -34,7 +34,6 @@ dependencies {
     implementation("io.micronaut.problem:micronaut-problem-json")
     implementation("io.micronaut:micronaut-management")   // /health for the load balancer or orchestrator
     implementation("io.micronaut.security:micronaut-security-jwt")
-    implementation("com.nimbusds:nimbus-jose-jwt")   // DPoP proof verification (RFC 9449): already on the classpath via micronaut-security-jwt, pinned here so the version is explicit
 
     // PostgreSQL: persistent room metadata
     implementation("io.micronaut.data:micronaut-data-jdbc")

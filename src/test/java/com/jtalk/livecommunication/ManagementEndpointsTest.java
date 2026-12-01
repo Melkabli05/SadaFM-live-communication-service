@@ -29,7 +29,7 @@ class ManagementEndpointsTest extends ApiTestBase {
     @Test
     void aSignedInPersonReachesNoneOfThemWhateverTheMethod() {
         for (String path : PATHS) {
-            for (HttpRequest<?> request : new HttpRequest<?>[]{withDpop(HttpRequest.GET(path), "alice"), withDpop(HttpRequest.POST(path, ""), "alice")}) {
+            for (HttpRequest<?> request : new HttpRequest<?>[]{HttpRequest.GET(path).bearerAuth(token("alice")), HttpRequest.POST(path, "").bearerAuth(token("alice"))}) {
                 HttpStatus status = statusOf(request);
                 assertTrue(status == HttpStatus.FORBIDDEN || status == HttpStatus.NOT_FOUND,
                         request.getMethod() + " " + path + " answered " + status + ": it must not reach a handler (a 200 or a 500 means it did)");

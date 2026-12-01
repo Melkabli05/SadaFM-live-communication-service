@@ -41,7 +41,7 @@ class CommentApiTest extends ApiTestBase {
     }
 
     private Map<String, Object> comment(String room, String user, Object body) {
-        return http.retrieve(withDpop(HttpRequest.POST(path(room, "/comments"), body), user), MAP);
+        return http.retrieve(HttpRequest.POST(path(room, "/comments"), body).bearerAuth(token(user)), MAP);
     }
 
     private Map<String, Object> text(String content) {
@@ -54,7 +54,7 @@ class CommentApiTest extends ApiTestBase {
     }
 
     private Map<String, Object> chat(String room, String user) {
-        return http.retrieve(withDpop(HttpRequest.GET(path(room, "/comments")), user), MAP);
+        return http.retrieve(HttpRequest.GET(path(room, "/comments")).bearerAuth(token(user)), MAP);
     }
 
     private HttpStatus status(HttpRequest<?> request) {
@@ -294,16 +294,16 @@ class CommentApiTest extends ApiTestBase {
     }
 
     private io.micronaut.http.HttpResponse<?> topic(String room, String user, String text) {
-        return http.exchange(withDpop(HttpRequest.PUT(path(room, "/comments/topic"), Map.of("text", text)), user));
+        return http.exchange(HttpRequest.PUT(path(room, "/comments/topic"), Map.of("text", text)).bearerAuth(token(user)));
     }
 
     private HttpStatus react(String room, Object commentId, String user, String reaction) {
-        return http.exchange(withDpop(HttpRequest.PUT(path(room, "/comments/" + commentId + "/reaction"), Map.of("reaction", reaction)), user))
+        return http.exchange(HttpRequest.PUT(path(room, "/comments/" + commentId + "/reaction"), Map.of("reaction", reaction)).bearerAuth(token(user)))
                 .status();
     }
 
     private HttpStatus unreact(String room, Object commentId, String user) {
-        return http.exchange(withDpop(HttpRequest.DELETE(path(room, "/comments/" + commentId + "/reaction")), user)).status();
+        return http.exchange(HttpRequest.DELETE(path(room, "/comments/" + commentId + "/reaction")).bearerAuth(token(user))).status();
     }
 
     @SuppressWarnings("unchecked")

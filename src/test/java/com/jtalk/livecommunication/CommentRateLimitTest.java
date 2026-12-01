@@ -13,11 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class CommentRateLimitTest extends ApiTestBase {
 
     private void comment(String room, String user, String text) {
-        http.exchange(withDpop(HttpRequest.POST(path(room, "/comments"), Map.of("type", "TEXT", "content", text)), user));
+        http.exchange(HttpRequest.POST(path(room, "/comments"), Map.of("type", "TEXT", "content", text)).bearerAuth(token(user)));
     }
 
     private int commentsIn(String room) {
-        Map<String, Object> chat = http.retrieve(withDpop(HttpRequest.GET(path(room, "/comments")), "bob"), MAP);
+        Map<String, Object> chat = http.retrieve(HttpRequest.GET(path(room, "/comments")).bearerAuth(token("bob")), MAP);
         return ((java.util.List<?>) chat.get("comments")).size();
     }
 

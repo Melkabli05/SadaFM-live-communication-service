@@ -28,8 +28,8 @@ class MicroCacheTest extends ApiTestBase {
         List<String> again = redis.during(() -> listRooms("?targetLanguage=mc"));
         List<String> otherPage = redis.during(() -> listRooms("?targetLanguage=mc&size=5"));
 
-        assertEquals(List.of("SET"), again, "the second identical request must not touch Redis for loading (or the database): the DPoP replay claim is the only command");
-        assertEquals(4, otherPage.size(), "a different page size is a different cache entry: the DPoP replay claim plus ZRANGE + ZCARD + ZCOUNT");
+        assertEquals(List.of(), again, "the second identical request must not touch Redis (or the database)");
+        assertEquals(3, otherPage.size(), "a different page size is a different cache entry");
     }
 
     @Test
@@ -49,7 +49,7 @@ class MicroCacheTest extends ApiTestBase {
             }
         });
 
-        assertEquals(35, commands.size(), "32 concurrent requests: one ZRANGE + ZCARD + ZCOUNT for the single room, plus one DPoP replay claim per request");
+        assertEquals(3, commands.size(), "32 concurrent requests, one ZRANGE + ZCARD + ZCOUNT for the single room");
     }
 
     @Test
@@ -68,7 +68,7 @@ class MicroCacheTest extends ApiTestBase {
         getRoom(roomId);
         listRooms("?targetLanguage=en");
 
-        http.retrieve(withDpop(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "After", "maxStageSeats", 2)), "host-cache-d"), MAP);
+        http.retrieve(HttpRequest.PATCH(path(roomId, ""), Map.of("title", "After", "maxStageSeats", 2)).bearerAuth(token("host-cache-d")), MAP);
 
         assertEquals("After", getRoom(roomId).get("title"));
         assertTrue(listRooms("?targetLanguage=en&size=100").stream().anyMatch(r -> "After".equals(r.get("title"))));
