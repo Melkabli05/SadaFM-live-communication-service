@@ -1,0 +1,47 @@
+package com.sadafm.livecommunication.notification.service.impl;
+
+import com.sadafm.livecommunication.notification.domain.NotificationDispatchPayload;
+import com.sadafm.livecommunication.notification.domain.NotificationType;
+import com.sadafm.livecommunication.notification.integration.NotificationDispatchClient;
+import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RoomNotificationServiceUnitTest {
+
+    @Test
+    void formatsPayloadsAndSkipsSelfOrMissingSecret() {
+        List<NotificationDispatchPayload> sent = new ArrayList<>();
+        NotificationDispatchClient client = sent::add;
+
+        RoomNotificationServiceImpl unconfigured = new RoomNotificationServiceImpl(client, "");
+        UUID hostId = UUID.randomUUID();
+        UUID roomId = UUID.randomUUID();
+        unconfigured.notifyHostWentLive(hostId, roomId, "Room", "en", null);
+        assertTrue(sent.isEmpty());
+
+        RoomNotificationServiceImpl configured = new RoomNotificationServiceImpl(client, "secret");
+        ParticipantPreview preview = new ParticipantPreview(hostId, "Alice", "https://example.com/a.png", "en", true);
+        configured.notifyHostWentLive(hostId, roomId, "English Chat", "en", preview);
+        assertEquals(1, sent.size());
+        assertEquals(NotificationType.HOST_WENT_LIVE, sent.getFirst().type());
+        assertNull(sent.getFirst().recipientIds());
+
+        // Self-invite is a no-op
+        configured.notifyRoomDirectInvite(hostId, hostId, roomId, "English Chat", preview);
+        assertEquals(1, sent.size());
+
+        // Mention excludes author
+        UUID other = UUID.randomUUID();
+        configured.notifyCommentMentions(hostId, roomId, "English Chat", "hello", List.of(hostId, other), preview);
+        assertEquals(2, sent.size());
+        assertEquals(List.of(other), sent.get(1).recipientIds());
+    }
+}
