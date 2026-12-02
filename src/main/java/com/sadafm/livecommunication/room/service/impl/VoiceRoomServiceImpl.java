@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication.room.service.impl;
 
+import com.sadafm.livecommunication.room.integration.PresenceVisibilityClient;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
@@ -39,6 +40,7 @@ import io.micronaut.data.model.CursoredPage;
 import io.micronaut.data.model.CursoredPageable;
 import io.micronaut.data.model.Pageable;
 import io.micronaut.data.model.Sort;
+import io.micronaut.http.client.exceptions.HttpClientException;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +76,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final StageRepository stage;
     private final LiveStatsRepository liveStats;
     private final PresenceRepository presence;
+    private final PresenceVisibilityClient visibility;
     private final LeaseRepository leases;
     private final RosterRepository roster;
     private final SpeakerProfileRepository speakerProfiles;
@@ -473,7 +476,9 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @Override
     public UserLivePresenceResponse getUserPresence(UUID userId) {
         UUID roomId = presence.findActiveRoomForUser(openRoomIds(), userId).orElse(null);
-        return new UserLivePresenceResponse(userId, roomId != null, roomId);
+        return roomId != null && visibleUsers(List.of(userId)).contains(userId)
+                ? new UserLivePresenceResponse(userId, true, roomId)
+                : new UserLivePresenceResponse(userId, false, null);
     }
 
     @Override
@@ -483,9 +488,24 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             return List.of();
         }
         Map<UUID, UUID> active = presence.findActiveRoomsForUsers(openRoomIds(), distinct);
+        Set<UUID> visible = visibleUsers(List.copyOf(active.keySet()));
         return distinct.stream()
-                .map(id -> new UserLivePresenceResponse(id, active.containsKey(id), active.get(id)))
+                .map(id -> visible.contains(id)
+                        ? new UserLivePresenceResponse(id, true, active.get(id))
+                        : new UserLivePresenceResponse(id, false, null))
                 .toList();
+    }
+
+    private Set<UUID> visibleUsers(List<UUID> active) {
+        if (active.isEmpty()) {
+            return Set.of();
+        }
+        try {
+            return Set.copyOf(visibility.visibleUsers(active));
+        } catch (HttpClientException e) {
+            log.warn("Could not verify visibility for {} active users", active.size(), e);
+            return Set.of();
+        }
     }
 
     @Nullable
