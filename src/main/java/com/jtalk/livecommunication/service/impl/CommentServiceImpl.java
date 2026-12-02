@@ -23,6 +23,7 @@ import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.core.annotation.Nullable;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.zalando.problem.ThrowableProblem;
 
 import java.net.URI;
@@ -36,6 +37,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 @Singleton
+@Slf4j
 @RequiredArgsConstructor
 class CommentServiceImpl implements CommentService {
 
@@ -130,32 +132,39 @@ class CommentServiceImpl implements CommentService {
                         .filter(id -> id != null && !id.equals(authorId))
                         .distinct()
                         .toList();
-
-        UUID replyAuthor = replyTo == null
-                ? null
-                : comments.authorOf(room.id(), replyTo)
-                        .filter(author -> !author.equals(authorId) && !mentionedIds.contains(author))
-                        .orElse(null);
-
-        List<UUID> offlineMentions = mentionedIds.stream()
-                .filter(id -> !presence.isPresent(room.id(), id))
-                .toList();
-        boolean replyTargetOffline = replyAuthor != null && !presence.isPresent(room.id(), replyAuthor);
-
-        if (offlineMentions.isEmpty() && !replyTargetOffline) {
+        if (mentionedIds.isEmpty() && replyTo == null) {
             return;
         }
 
-        RoomSpeakerSummary summary = speakerProfiles.findSummaries(List.of(authorId)).get(authorId);
-        ParticipantPreview preview = summary == null
-                ? null
-                : new ParticipantPreview(summary.id(), summary.displayName(), summary.avatarUrl(), summary.nativeLanguage(), false);
+        try {
+            UUID replyAuthor = replyTo == null
+                    ? null
+                    : comments.authorOf(room.id(), replyTo)
+                            .filter(author -> !author.equals(authorId) && !mentionedIds.contains(author))
+                            .orElse(null);
 
-        if (!offlineMentions.isEmpty()) {
-            notifications.notifyCommentMentions(authorId, room.id(), room.title(), previewText, offlineMentions, preview);
-        }
-        if (replyTargetOffline) {
-            notifications.notifyCommentReply(authorId, replyAuthor, room.id(), room.title(), previewText, preview);
+            List<UUID> offlineMentions = mentionedIds.stream()
+                    .filter(id -> !presence.isPresent(room.id(), id))
+                    .toList();
+            boolean replyTargetOffline = replyAuthor != null && !presence.isPresent(room.id(), replyAuthor);
+
+            if (offlineMentions.isEmpty() && !replyTargetOffline) {
+                return;
+            }
+
+            RoomSpeakerSummary summary = speakerProfiles.findSummaries(List.of(authorId)).get(authorId);
+            ParticipantPreview preview = summary == null
+                    ? null
+                    : new ParticipantPreview(summary.id(), summary.displayName(), summary.avatarUrl(), summary.nativeLanguage(), false);
+
+            if (!offlineMentions.isEmpty()) {
+                notifications.notifyCommentMentions(authorId, room.id(), room.title(), previewText, offlineMentions, preview);
+            }
+            if (replyTargetOffline) {
+                notifications.notifyCommentReply(authorId, replyAuthor, room.id(), room.title(), previewText, preview);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to evaluate offline chat notifications in room {}", room.id(), e);
         }
     }
 
