@@ -1,0 +1,31 @@
+name: Render daytime health checks
+
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 9-18 * * *'
+      timezone: Africa/Casablanca
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check both Render services
+        shell: bash
+        run: |
+          check() {
+            curl --fail --silent --show-error --output /dev/null \
+              --connect-timeout 10 --max-time 90 "$1"
+          }
+
+          check https://live-communication-service.onrender.com/health/liveness &
+          live_pid=$!
+          check https://sadafm-user-service.onrender.com/health/liveness &
+          user_pid=$!
+
+          result=0
+          wait "$live_pid" || result=1
+          wait "$user_pid" || result=1
+          exit "$result"
