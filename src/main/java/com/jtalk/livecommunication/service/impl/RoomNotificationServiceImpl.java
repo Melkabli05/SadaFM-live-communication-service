@@ -34,20 +34,10 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
     @Async(TaskExecutors.VIRTUAL)
     public void notifyHostWentLive(
             UUID hostId, UUID roomId, String roomTitle, @Nullable String targetLanguage, @Nullable ParticipantPreview hostPreview) {
-        String actorName = actorName(hostPreview);
-        String title = clamp((actorName != null ? actorName : "A host") + " went live", 120);
-        String body = clamp(targetLanguage != null && !targetLanguage.isBlank()
+        String body = targetLanguage != null && !targetLanguage.isBlank()
                 ? roomTitle + " (" + targetLanguage + ")"
-                : roomTitle, 280);
-        send(new NotificationDispatchPayload(
-                NotificationType.HOST_WENT_LIVE,
-                hostId,
-                actorName,
-                actorAvatar(hostPreview),
-                roomId,
-                title,
-                body,
-                null));
+                : roomTitle;
+        dispatch(NotificationType.HOST_WENT_LIVE, hostId, hostPreview, "A host", " went live", roomId, body, null);
     }
 
     @Override
@@ -57,17 +47,15 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         if (actorId.equals(targetUserId)) {
             return;
         }
-        String actorName = actorName(actorPreview);
-        String title = clamp((actorName != null ? actorName : "Someone") + " invited you to a room", 120);
-        send(new NotificationDispatchPayload(
+        dispatch(
                 NotificationType.ROOM_DIRECT_INVITE,
                 actorId,
-                actorName,
-                actorAvatar(actorPreview),
+                actorPreview,
+                "Someone",
+                " invited you to a room",
                 roomId,
-                title,
-                clamp(roomTitle, 280),
-                List.of(targetUserId)));
+                roomTitle,
+                List.of(targetUserId));
     }
 
     @Override
@@ -82,17 +70,15 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         if (recipients.isEmpty()) {
             return;
         }
-        String actorName = actorName(actorPreview);
-        String title = clamp((actorName != null ? actorName : "Someone") + " mentioned you in " + roomTitle, 120);
-        send(new NotificationDispatchPayload(
+        dispatch(
                 NotificationType.COMMENT_MENTION,
                 actorId,
-                actorName,
-                actorAvatar(actorPreview),
+                actorPreview,
+                "Someone",
+                " mentioned you in " + roomTitle,
                 roomId,
-                title,
-                clamp(commentPreview, 280),
-                recipients));
+                commentPreview,
+                recipients);
     }
 
     @Override
@@ -103,17 +89,38 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         if (actorId.equals(targetUserId)) {
             return;
         }
-        String actorName = actorName(actorPreview);
-        String title = clamp((actorName != null ? actorName : "Someone") + " replied in " + roomTitle, 120);
-        send(new NotificationDispatchPayload(
+        dispatch(
                 NotificationType.COMMENT_REPLY,
                 actorId,
-                actorName,
-                actorAvatar(actorPreview),
+                actorPreview,
+                "Someone",
+                " replied in " + roomTitle,
                 roomId,
-                title,
-                clamp(commentPreview, 280),
-                List.of(targetUserId)));
+                commentPreview,
+                List.of(targetUserId));
+    }
+
+    private void dispatch(
+            NotificationType type,
+            UUID actorId,
+            @Nullable ParticipantPreview preview,
+            String defaultActorLabel,
+            String titleSuffix,
+            UUID roomId,
+            @Nullable String body,
+            @Nullable List<UUID> recipientIds) {
+        String actorName = preview == null ? null : clamp(preview.displayName(), 100);
+        String actorAvatar = preview == null ? null : clamp(preview.avatarUrl(), 256);
+        String actorLabel = actorName != null ? actorName : defaultActorLabel;
+        send(new NotificationDispatchPayload(
+                type,
+                actorId,
+                actorName,
+                actorAvatar,
+                roomId,
+                clamp(actorLabel + titleSuffix, 120),
+                clamp(body, 280),
+                recipientIds));
     }
 
     private void send(NotificationDispatchPayload payload) {
@@ -126,16 +133,6 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         } catch (RuntimeException e) {
             log.warn("Failed to dispatch {} notification for actor {}", payload.type(), payload.actorId(), e);
         }
-    }
-
-    @Nullable
-    private static String actorName(@Nullable ParticipantPreview preview) {
-        return preview == null ? null : clamp(preview.displayName(), 100);
-    }
-
-    @Nullable
-    private static String actorAvatar(@Nullable ParticipantPreview preview) {
-        return preview == null ? null : clamp(preview.avatarUrl(), 256);
     }
 
     @Nullable
