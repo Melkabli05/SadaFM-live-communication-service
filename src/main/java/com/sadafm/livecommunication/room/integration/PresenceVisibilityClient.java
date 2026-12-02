@@ -8,7 +8,7 @@ import io.micronaut.http.client.annotation.Client;
 import java.util.List;
 import java.util.UUID;
 
-@Client(id = "user-service")
+@Client(id = "user-presence")
 @Header(name = "X-Internal-Service-Secret", value = "${notifications.internal-secret:}")
 public interface PresenceVisibilityClient {
     @Post("/api/v1/notifications/internal/presence-visibility")
