@@ -27,6 +27,7 @@ import com.sadafm.livecommunication.repository.StageRepository;
 import com.sadafm.livecommunication.repository.VoiceRoomRepository;
 import com.sadafm.livecommunication.service.RoomAccessValidator;
 import com.sadafm.livecommunication.service.RoomFeed;
+import com.sadafm.livecommunication.service.RoomNotificationService;
 import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.cache.CacheManager;
 import io.micronaut.cache.annotation.CacheInvalidate;
@@ -83,6 +84,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final CacheManager<?> caches;
     private final RoomFeed feed;
     private final RoomEvents events;
+    private final RoomNotificationService notifications;
 
     @Override
     @CacheInvalidate(value = FEED_CACHE, all = true)
@@ -124,6 +126,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         log.info("Created voice room {} hosted by {}", saved.id(), hostId);
         VoiceRoomResponse opened = mapper.toResponse(saved, new RoomLiveStats(List.of(hostId), 0, 0));
         feed.opened(opened);
+        notifications.notifyHostWentLive(hostId, saved.id(), saved.title(), saved.targetLanguage(), hostPreview);
         return new RoomSessionResponse(opened, gateway.serverUrl(), token, ParticipantRole.HOST, true, false, null);
     }
 
@@ -245,6 +248,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
         feed.updated(toResponse(saved));
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
+        events.announce(roomId, RoomEventType.HOST_TRANSFERRED, toUserId);
         if (clearedRequests) {
             events.announceStage(roomId, RoomEventType.STAGE_UPDATED, toUserId);
         }
@@ -314,6 +318,19 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         if (presence.count(roomId) <= 1) {
             leases.refreshSoloTimer(roomId);
         }
+    }
+
+    @Override
+    public void inviteUserToRoom(UUID roomId, UUID callerId, UUID targetUserId) {
+        if (callerId.equals(targetUserId)) {
+            throw ProblemType.INVALID_INPUT.because("You cannot invite yourself to a room");
+        }
+        VoiceRoom room = getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, callerId);
+        if (presence.isBanned(roomId, targetUserId)) {
+            throw ProblemType.KICKED_FROM_ROOM.because("That user was removed from this room");
+        }
+        notifications.notifyRoomDirectInvite(callerId, targetUserId, roomId, room.title(), loadProfilePreview(callerId));
     }
 
     @Override

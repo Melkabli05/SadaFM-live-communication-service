@@ -33,6 +33,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public volatile java.util.concurrent.CountDownLatch deleteRoomGate;
 
     public final List<RoomRealtimeEvent> events = new CopyOnWriteArrayList<>();
+    public final List<RoomRealtimeEvent> targetedEvents = new CopyOnWriteArrayList<>();
     public final List<RoomRealtimeEvent> presenceEvents = new CopyOnWriteArrayList<>();
     public final List<com.sadafm.livecommunication.domain.model.ChatEvent> chatEvents = new CopyOnWriteArrayList<>();
     public final List<UUID> createdRooms = new CopyOnWriteArrayList<>();
@@ -46,6 +47,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public void reset() {
         createRoomFailure = null;
         events.clear();
+        targetedEvents.clear();
         deleteRoomGate = null;
         presenceEvents.clear();
         chatEvents.clear();
@@ -136,5 +138,10 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     @Override
     public void broadcastRoomEvent(RoomRealtimeEvent event) {
         (event.type() == RoomEventType.PRESENCE_CHANGED ? presenceEvents : events).add(event);
+    }
+
+    @Override
+    public void sendTargetedRoomEvent(UUID roomId, UUID targetUserId, RoomRealtimeEvent event) {
+        targetedEvents.add(event);
     }
 }

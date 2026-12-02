@@ -87,4 +87,7 @@ public interface VoiceRoomService {
 
     /** One-shot host keepalive in response to a solo-room idle warning. */
     void keepalive(@NonNull UUID roomId, @NonNull UUID hostId);
+
+    /** Sends a persistent direct room invitation notification to {@code targetUserId}. */
+    void inviteUserToRoom(@NonNull UUID roomId, @NonNull UUID callerId, @NonNull UUID targetUserId);
 }

@@ -47,3 +47,7 @@ services:
         sync: false
       - key: REDIS_URI
         sync: false
+      - key: USER_SERVICE_URL
+        value: https://SadaFM-user-service.onrender.com
+      - key: NOTIFICATIONS_INTERNAL_SECRET
+        sync: false

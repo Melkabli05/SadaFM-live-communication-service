@@ -1,4 +1,8 @@
 micronaut:
+  http:
+    services:
+      user-service:
+        url: ${USER_SERVICE_URL:http://localhost:8081}
   application:
     name: live-communication-service
   security:
@@ -75,3 +79,6 @@ endpoints:
     enabled: true
     sensitive: false
     details-visible: AUTHENTICATED
+
+notifications:
+  internal-secret: ${NOTIFICATIONS_INTERNAL_SECRET:}

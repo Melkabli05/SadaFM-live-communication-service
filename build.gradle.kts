@@ -33,6 +33,7 @@ dependencies {
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("io.micronaut.problem:micronaut-problem-json")
     implementation("io.micronaut:micronaut-management")   // /health for the load balancer or orchestrator
+    implementation("io.micronaut:micronaut-http-client")
     implementation("io.micronaut.security:micronaut-security-jwt")
 
     // PostgreSQL: persistent room metadata

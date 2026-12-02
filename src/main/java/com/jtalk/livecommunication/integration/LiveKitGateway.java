@@ -88,6 +88,13 @@ public interface LiveKitGateway {
      */
     void broadcastRoomEvent(@NonNull RoomRealtimeEvent event);
 
+    /**
+     * Pushes an ephemeral room event to a single participant over LiveKit's reliable data channel ({@code destinationIdentities}).
+     * Never persisted in PostgreSQL and never triggers offline Web Push.
+     */
+    default void sendTargetedRoomEvent(@NonNull UUID roomId, @NonNull UUID targetUserId, @NonNull RoomRealtimeEvent event) {
+    }
+
     /** The same for a change to the room's chat, on a topic of its own so a burst of comments never queues behind a stage change. */
     void broadcastChatEvent(@NonNull ChatEvent event);
 }

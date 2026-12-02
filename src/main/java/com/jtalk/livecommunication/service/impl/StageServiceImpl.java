@@ -152,6 +152,7 @@ class StageServiceImpl implements StageService {
             }
             throw problem;
         }
+        boolean hadRaisedHand = stage.isQueued(roomId, targetUserId);
         if (!stage.tryClaimStageSeat(roomId, targetUserId, room.maxStageSeats())) {
             if (reconcileGhostSpeakers(room) == 0 || !stage.tryClaimStageSeat(roomId, targetUserId, room.maxStageSeats())) {
                 throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
@@ -167,6 +168,9 @@ class StageServiceImpl implements StageService {
             throw e;
         }
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, targetUserId);
+        if (hadRaisedHand) {
+            events.announceTargeted(roomId, RoomEventType.HAND_RAISE_APPROVED, targetUserId);
+        }
         log.info("Moderator/Host {} promoted user {} to stage in room {}", hostId, targetUserId, roomId);
     }
 
@@ -192,6 +196,7 @@ class StageServiceImpl implements StageService {
             case 0 -> throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
             default -> {
                 events.announceStage(roomId, RoomEventType.STAGE_INVITED, targetUserId);
+                events.announceTargeted(roomId, RoomEventType.STAGE_INVITED, targetUserId);
                 log.info("Moderator/Host {} invited user {} to stage in room {}", moderatorId, targetUserId, roomId);
             }
         }

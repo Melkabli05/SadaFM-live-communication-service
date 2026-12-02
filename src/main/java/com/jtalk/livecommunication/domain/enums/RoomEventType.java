@@ -14,6 +14,8 @@ public enum RoomEventType {
     STAGE_INVITE_EXPIRED,
     HAND_RAISED,
     HAND_LOWERED,
+    /** Host or moderator approved a listener's raised hand to join the stage. Delivered via targeted LiveKit data. */
+    HAND_RAISE_APPROVED,
     /** A speaker's media dropped; their seat is held for the grace lease. */
     SPEAKER_RECONNECTING,
     SPEAKER_RECONNECTED,

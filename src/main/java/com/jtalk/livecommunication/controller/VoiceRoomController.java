@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.controller;
 
 import com.sadafm.livecommunication.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.dto.request.InviteToRoomRequest;
 import com.sadafm.livecommunication.dto.request.BatchPresenceRequest;
 import com.sadafm.livecommunication.dto.request.TransferHostRequest;
 import com.sadafm.livecommunication.dto.request.UpdateVoiceRoomRequest;
@@ -103,6 +104,12 @@ class VoiceRoomController {
     @Status(HttpStatus.NO_CONTENT)
     void keepalive(UUID roomId, @CurrentUser UUID userId) {
         rooms.keepalive(roomId, userId);
+    }
+
+    @Post("/{roomId}/invites")
+    @Status(HttpStatus.NO_CONTENT)
+    void inviteUser(UUID roomId, @CurrentUser UUID userId, @Body @Valid InviteToRoomRequest request) {
+        rooms.inviteUserToRoom(roomId, userId, request.targetUserId());
     }
 
     @Get("/presence/{userId}")

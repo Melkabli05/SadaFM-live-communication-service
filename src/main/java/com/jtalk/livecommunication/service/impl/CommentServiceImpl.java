@@ -8,12 +8,17 @@ import com.sadafm.livecommunication.domain.enums.Reaction;
 import com.sadafm.livecommunication.domain.model.ChatEvent;
 import com.sadafm.livecommunication.domain.model.ChatState;
 import com.sadafm.livecommunication.domain.model.CommentMention;
+import com.sadafm.livecommunication.domain.model.ParticipantPreview;
 import com.sadafm.livecommunication.domain.model.RoomComment;
+import com.sadafm.livecommunication.domain.model.RoomSpeakerSummary;
 import com.sadafm.livecommunication.integration.LiveKitGateway;
 import com.sadafm.livecommunication.repository.CommentRepository;
+import com.sadafm.livecommunication.repository.PresenceRepository;
+import com.sadafm.livecommunication.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.repository.StageRepository;
 import com.sadafm.livecommunication.service.CommentService;
 import com.sadafm.livecommunication.service.RoomAccessValidator;
+import com.sadafm.livecommunication.service.RoomNotificationService;
 import com.sadafm.livecommunication.service.VoiceRoomService;
 import io.micronaut.core.annotation.Nullable;
 import jakarta.inject.Singleton;
@@ -47,6 +52,9 @@ class CommentServiceImpl implements CommentService {
     private final CommentRepository comments;
     private final RoomAccessValidator access;
     private final StageRepository stage;
+    private final PresenceRepository presence;
+    private final SpeakerProfileRepository speakerProfiles;
+    private final RoomNotificationService notifications;
     private final LiveKitGateway gateway;
     private final ReactionThrottle throttle;
     private final Clock clock;
@@ -62,7 +70,7 @@ class CommentServiceImpl implements CommentService {
     public RoomComment post(UUID roomId, UUID userId, CommentType type, String content, @Nullable String correctedContent,
                             @Nullable UUID replyTo, @Nullable String tip, @Nullable List<CommentMention> mentions,
                             @Nullable Integer width, @Nullable Integer height) {
-        rooms.getRequiredActiveRoom(roomId);
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         String said = clean(content);
         String corrected = correctedContent == null ? null : clean(correctedContent);
         if (corrected != null && !isVisible(corrected)) {
@@ -101,9 +109,54 @@ class CommentServiceImpl implements CommentService {
             case NOT_IN_ROOM -> throw notInRoom(roomId, userId);
             case MUTED -> throw ProblemType.CHAT_MUTED.because("The host has muted you in this room's chat");
             case TOO_FAST -> throw ProblemType.COMMENTING_TOO_FAST.because("Wait a moment before commenting again");
-            case KEPT -> gateway.broadcastChatEvent(ChatEvent.posted(roomId, comment.createdAt(), comment));
+            case KEPT -> {
+                gateway.broadcastChatEvent(ChatEvent.posted(roomId, comment.createdAt(), comment));
+                dispatchOfflineChatNotifications(room, userId, type == CommentType.GIF ? "Sent a GIF" : said, replyTo, validatedMentions);
+            }
         }
         return comment;
+    }
+
+    private void dispatchOfflineChatNotifications(
+            VoiceRoom room,
+            UUID authorId,
+            String previewText,
+            @Nullable UUID replyTo,
+            @Nullable List<CommentMention> validatedMentions) {
+        List<UUID> mentionedIds = validatedMentions == null
+                ? List.of()
+                : validatedMentions.stream()
+                        .map(CommentMention::userId)
+                        .filter(id -> id != null && !id.equals(authorId))
+                        .distinct()
+                        .toList();
+
+        UUID replyAuthor = replyTo == null
+                ? null
+                : comments.authorOf(room.id(), replyTo)
+                        .filter(author -> !author.equals(authorId) && !mentionedIds.contains(author))
+                        .orElse(null);
+
+        List<UUID> offlineMentions = mentionedIds.stream()
+                .filter(id -> !presence.isPresent(room.id(), id))
+                .toList();
+        boolean replyTargetOffline = replyAuthor != null && !presence.isPresent(room.id(), replyAuthor);
+
+        if (offlineMentions.isEmpty() && !replyTargetOffline) {
+            return;
+        }
+
+        RoomSpeakerSummary summary = speakerProfiles.findSummaries(List.of(authorId)).get(authorId);
+        ParticipantPreview preview = summary == null
+                ? null
+                : new ParticipantPreview(summary.id(), summary.displayName(), summary.avatarUrl(), summary.nativeLanguage(), false);
+
+        if (!offlineMentions.isEmpty()) {
+            notifications.notifyCommentMentions(authorId, room.id(), room.title(), previewText, offlineMentions, preview);
+        }
+        if (replyTargetOffline) {
+            notifications.notifyCommentReply(authorId, replyAuthor, room.id(), room.title(), previewText, preview);
+        }
     }
 
     @Override

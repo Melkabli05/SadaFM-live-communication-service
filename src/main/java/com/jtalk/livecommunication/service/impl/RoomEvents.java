@@ -103,6 +103,11 @@ class RoomEvents {
                 null, null, null, null, null, null, null));
     }
 
+    void announceTargeted(UUID roomId, RoomEventType type, UUID targetUserId) {
+        gateway.sendTargetedRoomEvent(roomId, targetUserId, new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
+                null, null, null, null, null, null, null));
+    }
+
     void announceWithExpiry(UUID roomId, RoomEventType type, @Nullable UUID targetUserId, Instant expiresAt) {
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
                 null, null, null, null, null, null, expiresAt));

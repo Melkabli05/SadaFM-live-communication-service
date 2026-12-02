@@ -206,19 +206,25 @@ class LiveKitGatewayImpl implements LiveKitGateway {
     @Override
     @Async(TaskExecutors.VIRTUAL)
     public void broadcastRoomEvent(RoomRealtimeEvent event) {
-        broadcast(event.roomId(), ROOM_EVENTS_TOPIC, event, event.type());
+        broadcast(event.roomId(), ROOM_EVENTS_TOPIC, event, event.type(), List.of());
+    }
+
+    @Override
+    @Async(TaskExecutors.VIRTUAL)
+    public void sendTargetedRoomEvent(UUID roomId, UUID targetUserId, RoomRealtimeEvent event) {
+        broadcast(roomId, ROOM_EVENTS_TOPIC, event, event.type(), List.of(targetUserId.toString()));
     }
 
     @Override
     @Async(TaskExecutors.VIRTUAL)
     public void broadcastChatEvent(ChatEvent event) {
-        broadcast(event.roomId(), CHAT_TOPIC, event, event.type());
+        broadcast(event.roomId(), CHAT_TOPIC, event, event.type(), List.of());
     }
 
-    private void broadcast(UUID roomId, String topic, Object event, Object type) {
+    private void broadcast(UUID roomId, String topic, Object event, Object type, List<String> destinationIdentities) {
         try {
             // SDK parameter order: destination SIDs, then destination identities; both empty means everyone in the room.
-            execute(roomService.sendData(roomId.toString(), toJson(event), DataPacket.Kind.RELIABLE, List.of(), List.of(), topic),
+            execute(roomService.sendData(roomId.toString(), toJson(event), DataPacket.Kind.RELIABLE, List.of(), destinationIdentities, topic),
                     "send data message");
         } catch (RuntimeException e) {
             log.warn("Could not broadcast {} to room {}", type, roomId, e);
