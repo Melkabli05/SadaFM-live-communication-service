@@ -57,6 +57,7 @@ public class RoomEvents {
 
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Map<UUID, List<ReactionBurst>> reactions = new ConcurrentHashMap<>();
+    private final Map<UUID, com.sadafm.livecommunication.room.domain.Engagement.Update> pendingPolls = new ConcurrentHashMap<>();
 
     public static Map<String, String> buildParticipantAttributes(
             String authority,
@@ -110,6 +111,21 @@ public class RoomEvents {
     public void announceWithExpiry(UUID roomId, RoomEventType type, @Nullable UUID targetUserId, Instant expiresAt) {
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
                 null, null, null, null, null, null, expiresAt));
+    }
+
+    public void announceEngagement(UUID roomId, RoomEventType type, com.sadafm.livecommunication.room.domain.Engagement.Update update) {
+        if (type == RoomEventType.POLL_UPDATED) {
+            pendingPolls.put(roomId, update);
+            return;
+        }
+        gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, null, clock.instant(),
+                null, null, null, null, null, null, null, update));
+    }
+
+    public void announceTargetedEngagement(UUID roomId, UUID targetUserId, RoomEventType type,
+                                           com.sadafm.livecommunication.room.domain.Engagement.Update update) {
+        gateway.sendTargetedRoomEvent(roomId, targetUserId, new RoomRealtimeEvent(type, roomId, targetUserId,
+                clock.instant(), null, null, null, null, null, null, null, update));
     }
 
     public void announceStage(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
@@ -199,6 +215,17 @@ public class RoomEvents {
             }
             return next;
         });
+    }
+
+    @Scheduled(fixedDelay = "1s")
+    void sendPollUpdates() {
+        for (UUID roomId : List.copyOf(pendingPolls.keySet())) {
+            var update = pendingPolls.remove(roomId);
+            if (update != null) {
+                gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.POLL_UPDATED, roomId, null,
+                        clock.instant(), null, null, null, null, null, null, null, update));
+            }
+        }
     }
 
     @Scheduled(fixedDelay = "${voice-room.reaction-batch:300ms}")

@@ -75,7 +75,9 @@ class StageServiceImpl implements StageService {
         access.requireCanLeaveStage(room, userId);
         gateway.updateParticipantState(roomId, userId, false, Map.of(
                 "position", "AUDIENCE",
-                "seatJoinedAt", ""));
+                "seatJoinedAt", "",
+                "seatMode", "",
+                "softExpiresAt", ""));
         vacateSeat(roomId, userId);
     }
 
@@ -378,7 +380,9 @@ class StageServiceImpl implements StageService {
         gateway.updateParticipantState(roomId, userId, true, Map.of(
                 "authority", authority,
                 "position", "ON_STAGE",
-                "seatJoinedAt", Long.toString(joinedAt)));
+                "seatJoinedAt", Long.toString(joinedAt),
+                "seatMode", "",
+                "softExpiresAt", ""));
     }
 
     /**

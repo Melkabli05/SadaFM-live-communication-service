@@ -1,0 +1,77 @@
+package com.sadafm.livecommunication.room.web;
+
+import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import com.sadafm.livecommunication.room.service.EngagementService;
+import com.sadafm.livecommunication.shared.security.CurrentUser;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Status;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.security.annotation.Secured;
+import io.micronaut.security.rules.SecurityRule;
+import io.micronaut.validation.Validated;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+import java.util.UUID;
+
+@Controller("/api/v1/voice-rooms/{roomId}/activity")
+@Secured(SecurityRule.IS_AUTHENTICATED)
+@ExecuteOn(TaskExecutors.VIRTUAL)
+@Validated
+@RequiredArgsConstructor
+class EngagementController {
+    private final EngagementService engagement;
+
+    @Post
+    Engagement.Update start(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Start request) {
+        return engagement.start(roomId, userId, request);
+    }
+
+    @Post("/reveal")
+    Engagement.Update reveal(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Round request) {
+        return engagement.reveal(roomId, userId, request);
+    }
+
+    @Post("/next-turn")
+    Engagement.Update next(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Round request) {
+        return engagement.nextTurn(roomId, userId, request);
+    }
+
+    @Post("/statements")
+    Engagement.Update submit(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Statements request) {
+        return engagement.submit(roomId, userId, request);
+    }
+
+    @Post("/guess")
+    @Status(HttpStatus.NO_CONTENT)
+    void guess(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Guess request) {
+        engagement.guess(roomId, userId, request);
+    }
+
+    @Delete
+    @Status(HttpStatus.NO_CONTENT)
+    void clear(UUID roomId, @CurrentUser UUID userId) {
+        engagement.clear(roomId, userId);
+    }
+
+    @Post("/poll")
+    Engagement.Update openPoll(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.OpenPoll request) {
+        return engagement.openPoll(roomId, userId, request);
+    }
+
+    @Post("/poll/vote")
+    Engagement.Update vote(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Vote request) {
+        return engagement.vote(roomId, userId, request);
+    }
+
+    @Delete("/poll")
+    Engagement.Update closePoll(UUID roomId, @CurrentUser UUID userId, @Body EngagementRequests.Round request) {
+        return engagement.closePoll(roomId, userId, request);
+    }
+}

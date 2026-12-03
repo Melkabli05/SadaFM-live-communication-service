@@ -1,0 +1,25 @@
+package com.sadafm.livecommunication.room.service;
+
+import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import io.micronaut.core.annotation.NonNull;
+
+import java.util.UUID;
+
+public interface EngagementService {
+    Engagement.Update start(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Start request);
+    Engagement.Update reveal(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
+    Engagement.Update nextTurn(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
+    Engagement.Update submit(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Statements request);
+    void guess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Guess request);
+    void clear(@NonNull UUID roomId, @NonNull UUID userId);
+    Engagement.Update openPoll(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.OpenPoll request);
+    Engagement.Update vote(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Vote request);
+    Engagement.Update closePoll(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
+    Engagement.Update toggleMicroMic(@NonNull UUID roomId, @NonNull UUID userId, boolean enabled);
+    void invite(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId, @NonNull EngagementRequests.Note request);
+    void respondToInvite(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Answer request);
+    void joinMicroMic(@NonNull UUID roomId, @NonNull UUID userId);
+    void promoteMicroMic(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId);
+    void extendMicroMic(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId);
+}

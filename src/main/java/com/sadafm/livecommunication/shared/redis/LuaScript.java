@@ -31,10 +31,16 @@ public final class LuaScript {
         }
     }
 
-    public static LuaScript load(ResourceResolver resolver, String path) {
+    public static LuaScript load(ResourceResolver resolver, String... paths) {
+        StringBuilder source = new StringBuilder();
+        for (String path : paths) source.append(read(resolver, path)).append("\n");
+        return new LuaScript(source.toString());
+    }
+
+    private static String read(ResourceResolver resolver, String path) {
         try (var in = resolver.getResourceAsStream("classpath:" + path)
                 .orElseThrow(() -> new IllegalStateException("Missing classpath resource " + path))) {
-            return new LuaScript(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

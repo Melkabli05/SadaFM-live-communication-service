@@ -53,6 +53,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final ParticipantMapper participantMapper;
     private final RoomAccessValidator access;
     private final RoomEvents events;
+    private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
 
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
@@ -81,6 +82,13 @@ class ParticipantServiceImpl implements ParticipantService {
                 profile != null ? profile.displayName() : null,
                 profile != null ? profile.avatarUrl() : null,
                 seatJoinedAt);
+        var seatPass = engagement.seatPass(roomId, userId);
+        if (seatPass != null && join.onStage()) {
+            var withSeatMode = new java.util.LinkedHashMap<>(attributes);
+            withSeatMode.put("seatMode", "MICRO_MIC");
+            withSeatMode.put("softExpiresAt", Long.toString(seatPass.softExpiresAt()));
+            attributes = Map.copyOf(withSeatMode);
+        }
 
         return new RoomSessionResponse(
                 roomMapper.toResponse(room, join.stats()),

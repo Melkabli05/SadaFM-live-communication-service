@@ -58,9 +58,9 @@ public class StageRepository extends RedisRepository {
         this.inviteTtlMillis = properties.stageInviteTtl().toMillis();
         this.inviteTtlSeconds = Long.toString(Math.max(1L, properties.stageInviteTtl().toSeconds()));
         this.raiseHandScript = LuaScript.load(resources, "lua/raise_hand.lua");
-        this.claimSeatScript = LuaScript.load(resources, "lua/claim_stage_seat.lua");
+        this.claimSeatScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/claim_stage_seat.lua");
         this.inviteScript = LuaScript.load(resources, "lua/invite_to_stage.lua");
-        this.acceptInviteScript = LuaScript.load(resources, "lua/accept_stage_invite.lua");
+        this.acceptInviteScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/accept_stage_invite.lua");
         this.releaseAndPromoteScript = LuaScript.load(resources, "lua/release_and_promote.lua");
     }
 
@@ -105,7 +105,7 @@ public class StageRepository extends RedisRepository {
     /** Atomically takes a free seat (and leaves the queue). Returns false if the stage is full. */
     public boolean tryClaimStageSeat(UUID roomId, UUID userId, int maxSeats) {
         Long result = claimSeatScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId)},
+                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId)},
                 userId.toString(), Integer.toString(maxSeats), nowMillis(), ttlSeconds);
         return result != 0;
     }
@@ -125,7 +125,7 @@ public class StageRepository extends RedisRepository {
     /** Atomically accepts an invite and takes a stage seat. Returns 2 = seated, 1 = already seated, 0 = stage full, -1 = missing/expired. */
     public int acceptStageInvite(UUID roomId, UUID userId, int maxSeats) {
         Long result = acceptInviteScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId)},
+                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId)},
                 userId.toString(), Integer.toString(maxSeats), nowMillis(), ttlSeconds);
         return result.intValue();
     }
@@ -173,13 +173,16 @@ public class StageRepository extends RedisRepository {
 
     /** Frees the user's seat without auto-promoting anyone from the hand-raise queue. */
     public boolean releaseSeatOnly(UUID roomId, UUID userId) {
-        return redis().zrem(stageKey(roomId), userId.toString()) > 0;
+        String id = userId.toString();
+        boolean removed = redis().zrem(stageKey(roomId), id) > 0;
+        redis().hdel(seatModesKey(roomId), id);
+        return removed;
     }
 
     /** Frees the user's seat and, atomically, seats the longest-waiting hand-raiser; returns who was seated. */
     public Optional<UUID> releaseAndPromoteNext(UUID roomId, UUID userId) {
         String promoted = releaseAndPromoteScript.execute(redis(), ScriptOutputType.VALUE,
-                new String[]{stageKey(roomId), queueKey(roomId)},
+                new String[]{stageKey(roomId), queueKey(roomId), seatModesKey(roomId)},
                 userId.toString(), nowMillis(), ttlSeconds);
         return Optional.ofNullable(promoted).map(UUID::fromString);
     }
@@ -337,6 +340,7 @@ public class StageRepository extends RedisRepository {
         keys.add(invitesKey(roomId));
         keys.add(micMuteKey(roomId));
         keys.add(selfMuteKey(roomId));
+        keys.add(seatModesKey(roomId));
         keys.add(moderatorsKey(roomId));
         for (String id : invited) {
             keys.add(inviteKey(roomId, UUID.fromString(id)));
@@ -349,6 +353,10 @@ public class StageRepository extends RedisRepository {
         return matcher.matches()
                 ? Optional.of(new InviteKey(UUID.fromString(matcher.group(1)), UUID.fromString(matcher.group(2))))
                 : Optional.empty();
+    }
+
+    public static String seatModesKey(UUID roomId) {
+        return roomKey(roomId, "seat-modes");
     }
 
     public static String moderatorsKey(UUID roomId) {

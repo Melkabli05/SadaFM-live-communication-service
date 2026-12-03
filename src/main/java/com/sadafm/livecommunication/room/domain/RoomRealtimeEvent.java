@@ -29,12 +29,21 @@ public record RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID 
                                 @Nullable StageState stage, @Nullable PresenceChange presence,
                                 @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
                                 @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId,
-                                @Nullable Instant expiresAt) {
+                                @Nullable Instant expiresAt,
+                                @Nullable Engagement.Update engagement) {
+
+    public RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID targetUserId, Instant timestamp,
+                             @Nullable StageState stage, @Nullable PresenceChange presence,
+                             @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
+                             @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId,
+                             @Nullable Instant expiresAt) {
+        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, expiresAt, null);
+    }
 
     public RoomRealtimeEvent(RoomEventType type, UUID roomId, @Nullable UUID targetUserId, Instant timestamp,
                              @Nullable StageState stage, @Nullable PresenceChange presence,
                              @Nullable List<ReactionBurst> reactions, @Nullable RoomSettings settings,
                              @Nullable ParticipantProfileUpdate profileUpdate, @Nullable String commentId) {
-        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, null);
+        this(type, roomId, targetUserId, timestamp, stage, presence, reactions, settings, profileUpdate, commentId, null, null);
     }
 }

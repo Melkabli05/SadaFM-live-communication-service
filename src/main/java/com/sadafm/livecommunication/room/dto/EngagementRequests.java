@@ -1,0 +1,29 @@
+package com.sadafm.livecommunication.room.dto;
+
+import com.sadafm.livecommunication.room.domain.Engagement.*;
+import io.micronaut.core.annotation.Nullable;
+import io.micronaut.serde.annotation.Serdeable;
+import jakarta.validation.constraints.*;
+
+import java.util.List;
+import java.util.UUID;
+
+public final class EngagementRequests {
+    private EngagementRequests() {}
+
+    @Serdeable public record Start(@NotNull Mode type, @Nullable @Size(max=200) String prompt,
+            @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId, @Nullable Integer durationSeconds,
+            @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
+            @Nullable @Min(0) @Max(2) Integer oddIndex) {}
+    @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}
+    @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
+            @NotNull @Min(0) @Max(2) Integer oddIndex) {}
+    @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(2) Integer choice) {}
+    @Serdeable public record OpenPoll(@NotBlank @Size(max=140) String question,
+            @NotBlank @Size(max=60) String optionA, @NotBlank @Size(max=60) String optionB) {}
+    @Serdeable public record Vote(@Nullable UUID id, @NotNull Choice choice) {}
+    @Serdeable public record Toggle(@NotNull Boolean enabled) {}
+    @Serdeable public record Promotion(@NotNull SeatMode mode) {}
+    @Serdeable public record Note(@Nullable @Size(max=100) String note) {}
+    @Serdeable public record Answer(@NotNull Boolean accept, @Nullable UUID id) {}
+}

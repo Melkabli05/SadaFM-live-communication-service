@@ -8,6 +8,7 @@ import com.sadafm.livecommunication.participant.domain.RoomJoinSnapshot;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
+import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.shared.config.VoiceRoomProperties;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
@@ -45,6 +46,7 @@ public class RoomJoinRepository extends RedisRepository {
     private static final int CANDIDATE_COUNT = PAGE_SIZE + MAX_STAGE_SEATS + 1;
 
     private final PresenceRepository presence;
+    private final EngagementRepository engagement;
     private final CommentRepository comments;
     private final Clock clock;
     private final long stateTtlSeconds;
@@ -67,9 +69,11 @@ public class RoomJoinRepository extends RedisRepository {
     }
 
     public RoomJoinRepository(StatefulRedisConnection<String, String> connection, PresenceRepository presence,
-                              CommentRepository comments, Clock clock, VoiceRoomProperties properties, ResourceResolver resources) {
+                              CommentRepository comments, Clock clock, VoiceRoomProperties properties, ResourceResolver resources,
+                              EngagementRepository engagement) {
         super(connection);
         this.presence = presence;
+        this.engagement = engagement;
         this.comments = comments;
         this.clock = clock;
         this.stateTtlSeconds = properties.stateTtl().toSeconds();
@@ -141,7 +145,8 @@ public class RoomJoinRepository extends RedisRepository {
         }).toList();
         var handRaiseProfiles = handQueueStrings.stream().map(previews::get).filter(Objects::nonNull).toList();
         var snapshot = new RoomJoinSnapshot(speakers, raw.audienceCount(), page(listeners, previews),
-                raw.handQueue(), handRaiseProfiles, hostMuted, moderators, pendingInvites, pendingInviteDetails, chat);
+                raw.handQueue(), handRaiseProfiles, hostMuted, moderators, pendingInvites, pendingInviteDetails, chat,
+                engagement.snapshot(roomId, userId));
         return Optional.of(new RoomState(stats, snapshot, entering ? previews.get(userId.toString()) : null, raw.entry() > 0, raw.entry() == 2, raw.moderator()));
     }
 

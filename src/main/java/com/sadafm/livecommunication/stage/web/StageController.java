@@ -1,11 +1,15 @@
 package com.sadafm.livecommunication.stage.web;
 
 import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
+import com.sadafm.livecommunication.room.domain.Engagement.SeatMode;
+import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import com.sadafm.livecommunication.stage.dto.NetworkModeRequest;
 import com.sadafm.livecommunication.stage.dto.SelfMuteRequest;
 import com.sadafm.livecommunication.stage.dto.StageResponse;
 import com.sadafm.livecommunication.stage.service.StageService;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -31,6 +35,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class StageController {
     private final StageService stage;
+    private final EngagementService engagement;
 
     @Get
     StageResponse getStage(UUID roomId) {
@@ -70,15 +75,25 @@ class StageController {
     /** Host or moderator puts a user on the stage immediately (e.g., raised-hand approval). */
     @Post("/promote/{targetUserId}")
     @Status(HttpStatus.NO_CONTENT)
-    void promoteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
-        stage.promoteToStage(roomId, userId, targetUserId);
+    void promoteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId,
+                        @Body @Nullable @Valid EngagementRequests.Promotion request) {
+        if (request != null && request.mode() == SeatMode.MICRO_MIC) {
+            engagement.promoteMicroMic(roomId, userId, targetUserId);
+        } else {
+            stage.promoteToStage(roomId, userId, targetUserId);
+        }
     }
 
     /** Host or moderator invites a listener to join the stage (requires explicit acceptance). */
     @Post("/invite/{targetUserId}")
     @Status(HttpStatus.ACCEPTED)
-    void inviteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId) {
-        stage.inviteToStage(roomId, userId, targetUserId);
+    void inviteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId,
+                        @Body @Nullable @Valid EngagementRequests.Note request) {
+        if (request == null) {
+            stage.inviteToStage(roomId, userId, targetUserId);
+        } else {
+            engagement.invite(roomId, userId, targetUserId, request);
+        }
     }
 
     /** Host or moderator cancels a listener's pending stage invitation. */

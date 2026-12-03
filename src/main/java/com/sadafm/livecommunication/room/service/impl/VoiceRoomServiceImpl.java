@@ -88,6 +88,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final CacheManager<?> caches;
     private final RoomFeed feed;
     private final RoomEvents events;
+    private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
     private final RoomNotificationService notifications;
 
     @Override
@@ -101,6 +102,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     }
 
     private RoomSessionResponse rejoin(VoiceRoom room, UUID hostId) {
+        engagement.initialize(room.id(), room.hostId(), room.maxStageSeats());
         log.info("Host {} already has active room {}, re-joining it", hostId, room.id());
         return sessionFor(room, hostId, true);
     }
@@ -113,6 +115,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         try {
             gateway.createRoom(saved.id());
             stage.initializeStage(saved.id(), hostId);
+            engagement.initialize(saved.id(), hostId, saved.maxStageSeats());
             leases.refreshSoloTimer(saved.id());
         } catch (RuntimeException e) {
             rooms.deleteById(saved.id());
@@ -188,6 +191,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         String title = request.title() == null ? null : sanitizeRequiredTitle(request.title());
         String topic = sanitizeOptionalTopic(request.topic());
         VoiceRoom saved = rooms.update(room.withSettings(title, topic, request.maxStageSeats()));
+        engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
         VoiceRoomResponse updated = toResponse(saved);
         feed.updated(updated);
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
@@ -248,6 +252,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             return;
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
+        engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
         gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
         feed.updated(toResponse(saved));
@@ -274,6 +279,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             throw ProblemType.NOT_A_PARTICIPANT.because("User " + toUserId + " is not in this room");
         }
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
+        engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
         gateway.updateParticipantAttributes(roomId, currentHostId,
                 Map.of("authority", stage.isModerator(roomId, currentHostId) ? "MODERATOR" : "MEMBER"));
@@ -361,6 +367,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
             case TRANSFER -> {
                 UUID nextHostId = outcome.nextHostId();
                 VoiceRoom saved = rooms.update(room.withHost(nextHostId));
+                engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
                 leases.deleteHostLease(roomId);
                 stage.clearUserMuteStates(roomId, hostId);
                 boolean clearedRequests = stage.clearStageRequestsForUser(roomId, nextHostId);
@@ -455,6 +462,13 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 profile != null ? profile.displayName() : null,
                 profile != null ? profile.avatarUrl() : null,
                 seatJoinedAt);
+        var seatPass = engagement.seatPass(room.id(), userId);
+        if (seatPass != null && onStage) {
+            var withSeatMode = new java.util.LinkedHashMap<>(attributes);
+            withSeatMode.put("seatMode", "MICRO_MIC");
+            withSeatMode.put("softExpiresAt", Long.toString(seatPass.softExpiresAt()));
+            attributes = Map.copyOf(withSeatMode);
+        }
         return new RoomSessionResponse(
                 mapper.toResponse(room, live.stats()),
                 gateway.serverUrl(),

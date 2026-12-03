@@ -6,6 +6,15 @@ public enum RoomEventType {
     STAGE_UPDATED,
     /** Host or moderator sent a stage invitation to a listener. Carries targetUserId and updated stage. */
     STAGE_INVITED,
+    ACTIVITY_UPDATED,
+    ACTIVITY_REVEALED,
+    ACTIVITY_CLEARED,
+    POLL_OPENED,
+    POLL_UPDATED,
+    POLL_CLOSED,
+    MIC_INVITE,
+    MIC_INVITE_DECLINED,
+    MICRO_MIC_UPDATED,
     /** An invited listener declined their pending stage invitation. Carries targetUserId and updated stage. */
     STAGE_INVITE_DECLINED,
     /** A pending stage invitation was cancelled (by moderator, stage filling, or user leaving). Carries targetUserId and updated stage. */

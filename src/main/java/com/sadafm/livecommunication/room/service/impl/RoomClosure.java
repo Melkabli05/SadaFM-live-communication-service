@@ -29,6 +29,7 @@ class RoomClosure {
     private final ExecutorService background;
     private final RoomFeed feed;
     private final StageRepository stage;
+    private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
     private final PrunedTrackRepository prunedTracks;
     private final PresenceRepository presence;
     private final CommentRepository comments;
@@ -36,11 +37,13 @@ class RoomClosure {
     private final LiveKitGateway gateway;
 
     RoomClosure(@Named(TaskExecutors.VIRTUAL) ExecutorService background, RoomFeed feed, StageRepository stage,
+                com.sadafm.livecommunication.room.repository.EngagementRepository engagement,
                 PrunedTrackRepository prunedTracks, PresenceRepository presence, CommentRepository comments,
                 LeaseRepository leases, LiveKitGateway gateway) {
         this.background = background;
         this.feed = feed;
         this.stage = stage;
+        this.engagement = engagement;
         this.prunedTracks = prunedTracks;
         this.presence = presence;
         this.comments = comments;
@@ -55,6 +58,7 @@ class RoomClosure {
 
     private void tidyUp(UUID roomId) {
         feed.closed(roomId);   // first: the hallways should hear it soonest
+        attempt(roomId, "clear engagement state", () -> engagement.clear(roomId));
         attempt(roomId, "clear the stage", () -> stage.clear(roomId));
         attempt(roomId, "clear the pruned tracks", () -> prunedTracks.clear(roomId));
         attempt(roomId, "clear who is present", () -> presence.clear(roomId));

@@ -5,11 +5,13 @@
 if redis.call('ZREM', KEYS[1], ARGV[1]) == 0 then
   return false
 end
+redis.call('HDEL', KEYS[3], ARGV[1])
 local head = redis.call('ZRANGE', KEYS[2], 0, 0)
 if #head == 0 then
   return false
 end
 redis.call('ZREM', KEYS[2], head[1])
 redis.call('ZADD', KEYS[1], ARGV[2], head[1])
+redis.call('HDEL', KEYS[3], head[1])
 redis.call('EXPIRE', KEYS[1], ARGV[3])
 return head[1]

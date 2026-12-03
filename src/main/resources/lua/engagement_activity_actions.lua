@@ -1,0 +1,79 @@
+local activityKey, votes = KEYS[5], KEYS[6]
+local encoded = redis.call('GET', activityKey)
+local activity = encoded and cjson.decode(encoded) or nil
+local function snapshot()
+  return {revision=revision(), serverNow=now, activity=publicActivity(activity)}
+end
+local function save()
+  redis.call('SET', activityKey, cjson.encode(activity), 'EX', ttl)
+  return {'OK', cjson.encode(snapshot())}
+end
+if action == 'start' then
+  if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
+  local speaker = optional(data.speakerUserId)
+  if speaker and not seated(speaker) then return {'NOT_SEATED'} end
+  redis.call('DEL', votes)
+  activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
+  if data.type == 'TWO_TRUTHS' then
+    activity.statements = optional(data.statements)
+    if activity.statements then
+      redis.call('HSET', votes, 'answer', data.oddIndex)
+      redis.call('EXPIRE', votes, ttl)
+    end
+  else
+    activity.prompt = data.prompt
+    local durationSeconds = optional(data.durationSeconds)
+    if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
+    if data.type == 'FINISH_SENTENCE' then activity.turn = 1 end
+  end
+  return save()
+end
+if action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then return {'FORBIDDEN'} end
+if not activity and action ~= 'clear' then return {'ROUND_CHANGED'} end
+if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND_CHANGED'} end
+if action == 'clear' then
+  redis.call('DEL', activityKey, votes)
+  return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil})}
+end
+if action == 'next' then
+  if activity.type ~= 'FINISH_SENTENCE' then return {'ROUND_CHANGED'} end
+  local speaker = optional(data.speakerUserId)
+  if speaker and not seated(speaker) then return {'NOT_SEATED'} end
+  if not speaker then
+    local speakers = redis.call('ZRANGE', KEYS[4], 0, -1)
+    if #speakers == 0 then return {'NOT_SEATED'} end
+    local rank = activity.speakerUserId and redis.call('ZRANK', KEYS[4], activity.speakerUserId)
+    speaker = speakers[((rank or -1) + 1) % #speakers + 1]
+  end
+  activity.turn = activity.turn + 1
+  activity.speakerUserId = speaker
+  return save()
+end
+if activity.type ~= 'TWO_TRUTHS' or activity.revealed then return {'ROUND_CHANGED'} end
+if action == 'submit' then
+  if not moderator and (not seated(user) or (activity.speakerUserId and activity.speakerUserId ~= user)) then return {'FORBIDDEN'} end
+  if activity.statements then return {'ROUND_CHANGED'} end
+  activity.authorId = user
+  activity.statements = data.statements
+  redis.call('HSET', votes, 'answer', data.oddIndex)
+  redis.call('EXPIRE', votes, ttl)
+  return save()
+end
+if not activity.statements then return {'ROUND_CHANGED'} end
+if action == 'guess' then
+  if not present(user) then return {'NOT_IN_ROOM'} end
+  local previous = redis.call('HGET', votes, user)
+  local choice = tostring(data.choice)
+  if previous ~= choice then
+    if previous then redis.call('HINCRBY', votes, 'count:' .. previous, -1) end
+    redis.call('HINCRBY', votes, 'count:' .. choice, 1)
+    redis.call('HSET', votes, user, choice)
+  end
+  redis.call('EXPIRE', votes, ttl)
+  return {'VOTED'}
+end
+if not moderator and activity.authorId ~= user then return {'FORBIDDEN'} end
+activity.oddIndex = tonumber(redis.call('HGET', votes, 'answer'))
+activity.revealed = true
+for i=0,2 do activity.counts = activity.counts or {}; activity.counts[i+1] = tonumber(redis.call('HGET', votes, 'count:' .. i) or 0) end
+return save()
