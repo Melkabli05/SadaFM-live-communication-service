@@ -13,7 +13,7 @@ public final class EngagementRequests {
 
     @Serdeable public record Start(@NotNull Mode type, @Nullable @Size(max=200) String prompt,
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
-            @Nullable @Min(60) @Max(90) Integer durationSeconds,
+            @Nullable @Min(60) @Max(120) Integer durationSeconds,
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @Nullable @Min(0) @Max(2) Integer oddIndex) {}
     @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}

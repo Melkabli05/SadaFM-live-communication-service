@@ -220,7 +220,7 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         String roomId = createRoom("host", "Duration validation", 3);
         join(roomId, "host");
 
-        for (int duration : List.of(60, 90)) {
+        for (int duration : List.of(60, 120)) {
             assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "host",
                     Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", duration)).status());
         }
@@ -230,8 +230,12 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(HttpStatus.BAD_REQUEST, outsideRange.getStatus());
 
         var unsupportedDuration = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
-                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 75)));
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 90)));
         assertEquals(HttpStatus.BAD_REQUEST, unsupportedDuration.getStatus());
+
+        var overMaximum = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 121)));
+        assertEquals(HttpStatus.BAD_REQUEST, overMaximum.getStatus());
 
         var unsupportedActivity = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
                 Map.of("type", "TWO_TRUTHS", "durationSeconds", 60)));
