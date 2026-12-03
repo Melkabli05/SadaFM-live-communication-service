@@ -48,21 +48,22 @@ class EngagementServiceImpl implements EngagementService {
                 visible(request.stem(), 160), request.speakerUserId(), request.durationSeconds(),
                 request.statements() == null ? null : request.statements().stream().map(statement -> visible(statement, 140)).toList(),
                 request.oddIndex());
-        Engagement.Update update = engagement.start(roomId, userId, safe);
+        Engagement.Update update = engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(), safe.speakerUserId(),
+                safe.durationSeconds(), safe.statements(), safe.oddIndex());
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
     @Override
     public Engagement.Update reveal(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = engagement.activity(roomId, userId, "reveal", request);
+        Engagement.Update update = engagement.activity(roomId, userId, "reveal", request.id(), request.speakerUserId());
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_REVEALED, update);
         return update;
     }
 
     @Override
     public Engagement.Update nextTurn(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = engagement.activity(roomId, userId, "next", request);
+        Engagement.Update update = engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId());
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -73,20 +74,19 @@ class EngagementServiceImpl implements EngagementService {
         if (statements.stream().anyMatch(java.util.Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
-        Engagement.Update update = engagement.submit(roomId, userId,
-                new EngagementRequests.Statements(request.id(), statements, request.oddIndex()));
+        Engagement.Update update = engagement.submit(roomId, userId, request.id(), statements, request.oddIndex());
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
     @Override
     public void guess(UUID roomId, UUID userId, EngagementRequests.Guess request) {
-        engagement.guess(roomId, userId, request);
+        engagement.guess(roomId, userId, request.id(), request.choice());
     }
 
     @Override
     public void clear(UUID roomId, UUID userId) {
-        Engagement.Update update = engagement.activity(roomId, userId, "clear", new EngagementRequests.Round(null, null));
+        Engagement.Update update = engagement.activity(roomId, userId, "clear", null, null);
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_CLEARED, update);
     }
 
@@ -98,22 +98,21 @@ class EngagementServiceImpl implements EngagementService {
         if (question == null || optionA == null || optionB == null) {
             throw ProblemType.INVALID_INPUT.because("Poll question and options must contain visible text within the allowed limits");
         }
-        Engagement.Update update = engagement.openPoll(roomId, userId,
-                new EngagementRequests.OpenPoll(question, optionA, optionB));
+        Engagement.Update update = engagement.openPoll(roomId, userId, question, optionA, optionB);
         events.announceEngagement(roomId, RoomEventType.POLL_OPENED, update);
         return update;
     }
 
     @Override
     public Engagement.Update vote(UUID roomId, UUID userId, EngagementRequests.Vote request) {
-        Engagement.Update update = engagement.vote(roomId, userId, request);
+        Engagement.Update update = engagement.vote(roomId, userId, request.id(), request.choice());
         events.announceEngagement(roomId, RoomEventType.POLL_UPDATED, update);
         return update;
     }
 
     @Override
     public Engagement.Update closePoll(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = engagement.closePoll(roomId, userId, request);
+        Engagement.Update update = engagement.closePoll(roomId, userId, request.id());
         events.announceEngagement(roomId, RoomEventType.POLL_CLOSED, update);
         return update;
     }
@@ -138,7 +137,7 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public void respondToInvite(UUID roomId, UUID userId, EngagementRequests.Answer request) {
-        String[] result = engagement.respond(roomId, userId, request);
+        String[] result = engagement.respond(roomId, userId, request.id(), request.accept());
         if ("DECLINED".equals(result[0])) {
             events.announceTargeted(roomId, RoomEventType.MIC_INVITE_DECLINED, UUID.fromString(result[1]));
         } else if ("SEATED".equals(result[0])) {
@@ -165,8 +164,6 @@ class EngagementServiceImpl implements EngagementService {
     @Override
     public void extendMicroMic(UUID roomId, UUID userId, UUID targetUserId) {
         long expiresAt = Long.parseLong(engagement.extendMicro(roomId, userId, targetUserId));
-        events.announceEngagement(roomId, RoomEventType.MICRO_MIC_UPDATED,
-                new Engagement.Update(0, System.currentTimeMillis(), null, null, null, null));
         gateway.updateParticipantAttributes(roomId, targetUserId, Map.of(
                 "seatMode", "MICRO_MIC", "softExpiresAt", Long.toString(expiresAt)));
         events.announceWithExpiry(roomId, RoomEventType.MICRO_MIC_UPDATED, targetUserId, Instant.ofEpochMilli(expiresAt));
@@ -191,6 +188,11 @@ class EngagementServiceImpl implements EngagementService {
         } catch (RuntimeException e) {
             stage.releaseSeatOnly(roomId, userId);
             stage.clearUserMuteStates(roomId, userId);
+            try {
+                gateway.updateParticipantState(roomId, userId, false, Map.of("authority", authority, "position", "AUDIENCE"));
+            } catch (RuntimeException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
             events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
             throw e;
         }

@@ -4,7 +4,6 @@ import io.micronaut.serde.ObjectMapper;
 
 import java.io.IOException;
 import com.sadafm.livecommunication.room.domain.Engagement;
-import com.sadafm.livecommunication.room.dto.EngagementRequests;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.ScriptOutputType;
@@ -55,45 +54,46 @@ public class EngagementRepository extends RedisRepository {
                 inviteKeyPrefix(roomId), inviteCooldownPrefix(roomId));
     }
 
-    public Engagement.Update start(UUID roomId, UUID userId, EngagementRequests.Start request) {
+    public Engagement.Update start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
+                                   UUID speakerUserId, Integer durationSeconds, List<String> statements, Integer oddIndex) {
         var data = new java.util.LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
-        data.put("type", request.type().name());
-        data.put("prompt", request.type().name().equals("FINISH_SENTENCE") ? request.stem() : request.prompt());
-        data.put("durationSeconds", request.durationSeconds());
-        data.put("speakerUserId", string(request.speakerUserId()));
-        data.put("statements", request.statements());
-        data.put("oddIndex", request.oddIndex());
+        data.put("type", type.name());
+        data.put("prompt", type == Engagement.Mode.FINISH_SENTENCE ? stem : prompt);
+        data.put("durationSeconds", durationSeconds);
+        data.put("speakerUserId", string(speakerUserId));
+        data.put("statements", statements);
+        data.put("oddIndex", oddIndex);
         return run(activity, roomId, userId, "start", data, Engagement.Update.class);
     }
 
-    public Engagement.Update activity(UUID roomId, UUID userId, String action, EngagementRequests.Round request) {
+    public Engagement.Update activity(UUID roomId, UUID userId, String action, UUID id, UUID speakerUserId) {
         var data = new java.util.LinkedHashMap<String,Object>();
-        data.put("id", string(request.id()));
-        data.put("speakerUserId", string(request.speakerUserId()));
+        data.put("id", string(id));
+        data.put("speakerUserId", string(speakerUserId));
         return run(activity, roomId, userId, action, data, Engagement.Update.class);
     }
 
-    public Engagement.Update submit(UUID roomId, UUID userId, EngagementRequests.Statements request) {
+    public Engagement.Update submit(UUID roomId, UUID userId, UUID id, List<String> statements, Integer oddIndex) {
         return run(activity, roomId, userId, "submit", data(
-                "id", request.id().toString(), "statements", request.statements(), "oddIndex", request.oddIndex()), Engagement.Update.class);
+                "id", id.toString(), "statements", statements, "oddIndex", oddIndex), Engagement.Update.class);
     }
 
-    public void guess(UUID roomId, UUID userId, EngagementRequests.Guess request) {
-        run(activity, roomId, userId, "guess", data("id", string(request.id()), "choice", String.valueOf(request.choice())), String.class);
+    public void guess(UUID roomId, UUID userId, UUID id, Integer choice) {
+        run(activity, roomId, userId, "guess", data("id", string(id), "choice", String.valueOf(choice)), String.class);
     }
 
-    public Engagement.Update openPoll(UUID roomId, UUID userId, EngagementRequests.OpenPoll request) {
-        return run(poll, roomId, userId, "open", java.util.Map.of("id", UUID.randomUUID().toString(), "question", request.question(),
-                "optionA", request.optionA(), "optionB", request.optionB()), Engagement.Update.class);
+    public Engagement.Update openPoll(UUID roomId, UUID userId, String question, String optionA, String optionB) {
+        return run(poll, roomId, userId, "open", java.util.Map.of("id", UUID.randomUUID().toString(), "question", question,
+                "optionA", optionA, "optionB", optionB), Engagement.Update.class);
     }
 
-    public Engagement.Update vote(UUID roomId, UUID userId, EngagementRequests.Vote request) {
-        return run(poll, roomId, userId, "vote", data("id", string(request.id()), "choice", request.choice().name()), Engagement.Update.class);
+    public Engagement.Update vote(UUID roomId, UUID userId, UUID id, Engagement.Choice choice) {
+        return run(poll, roomId, userId, "vote", data("id", string(id), "choice", choice.name()), Engagement.Update.class);
     }
 
-    public Engagement.Update closePoll(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        return run(poll, roomId, userId, "close", data("id", string(request.id())), Engagement.Update.class);
+    public Engagement.Update closePoll(UUID roomId, UUID userId, UUID id) {
+        return run(poll, roomId, userId, "close", data("id", string(id)), Engagement.Update.class);
     }
 
     public Engagement.Update toggleMicroMic(UUID roomId, UUID userId, boolean enabled) {
@@ -108,11 +108,11 @@ public class EngagementRepository extends RedisRepository {
         return run(mic, roomId, userId, "invite", data, Engagement.Invite.class);
     }
 
-    public String[] respond(UUID roomId, UUID userId, EngagementRequests.Answer request) {
+    public String[] respond(UUID roomId, UUID userId, UUID id, boolean accept) {
         var data = new java.util.LinkedHashMap<String,Object>();
         data.put("target", userId.toString());
-        data.put("accept", request.accept());
-        data.put("id", string(request.id()));
+        data.put("accept", accept);
+        data.put("id", string(id));
         return response(mic, roomId, userId, "respond", data);
     }
 
