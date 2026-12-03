@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication;
 
 import com.sadafm.livecommunication.room.domain.RoomEventType;
+import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.sadafm.livecommunication.support.ApiTestBase;
@@ -200,6 +201,41 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(List.of(id("bob")), raised.stage().handRaiseQueue());
         assertEquals(List.of(id("host"), id("alice")), seated.stage().speakers());
         assertEquals(List.of(id("bob")), seated.stage().handRaiseQueue());
+    }
+
+    @Test
+    void joiningAnExistingRoomRestoresMissingEngagementMetadata() {
+        String roomId = createRoom("host", "Existing room", 3);
+        join(roomId, "host");
+        redis.sync().del(RedisRepository.roomKey(uuid(roomId), "engagement"));
+
+        join(roomId, "host");
+
+        assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "host",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?")).status());
+    }
+
+    @Test
+    void hotSeatDurationAcceptsOnlySupportedValuesAndActivityTypes() {
+        String roomId = createRoom("host", "Duration validation", 3);
+        join(roomId, "host");
+
+        for (int duration : List.of(60, 90)) {
+            assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "host",
+                    Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", duration)).status());
+        }
+
+        var outsideRange = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 59)));
+        assertEquals(HttpStatus.BAD_REQUEST, outsideRange.getStatus());
+
+        var unsupportedDuration = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 75)));
+        assertEquals(HttpStatus.BAD_REQUEST, unsupportedDuration.getStatus());
+
+        var unsupportedActivity = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
+                Map.of("type", "TWO_TRUTHS", "durationSeconds", 60)));
+        assertEquals(HttpStatus.BAD_REQUEST, unsupportedActivity.getStatus());
     }
 
     @Test

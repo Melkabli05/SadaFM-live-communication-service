@@ -27,6 +27,9 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update start(UUID roomId, UUID userId, EngagementRequests.Start request) {
+        if (request.durationSeconds() != null && request.type() != Engagement.Mode.HOT_SEAT) {
+            throw ProblemType.INVALID_INPUT.because("Duration can only be set for hot seat activities");
+        }
         if (request.type() == Engagement.Mode.HOT_SEAT && request.durationSeconds() != null
                 && request.durationSeconds() != 60 && request.durationSeconds() != 90) {
             throw ProblemType.INVALID_INPUT.because("Hot seat duration must be 60 or 90 seconds");

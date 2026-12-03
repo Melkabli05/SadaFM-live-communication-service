@@ -41,7 +41,12 @@ public class EngagementRepository extends RedisRepository {
 
     public void initialize(UUID roomId, UUID hostId, int seats) {
         settings.execute(connection.sync(), ScriptOutputType.STATUS, new String[]{metaKey(roomId)},
-                hostId.toString(), Integer.toString(seats), Long.toString(clock.millis()));
+                hostId.toString(), Integer.toString(seats), Long.toString(clock.millis()), "update");
+    }
+
+    public void ensureInitialized(UUID roomId, UUID hostId, int seats) {
+        settings.execute(connection.sync(), ScriptOutputType.STATUS, new String[]{metaKey(roomId)},
+                hostId.toString(), Integer.toString(seats), Long.toString(clock.millis()), "ensure");
     }
 
     public void updateSettings(UUID roomId, UUID hostId, int seats) {

@@ -58,6 +58,7 @@ class ParticipantServiceImpl implements ParticipantService {
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        engagement.ensureInitialized(roomId, room.hostId(), room.maxStageSeats());
         var join = roomJoin.enter(roomId, userId, room.isHost(userId), room.maxStageSeats())
                 .orElseThrow(() -> ProblemType.KICKED_FROM_ROOM.because(userId + " was removed from this room by the host"));
         if (join.restoredSeat()) {
@@ -106,6 +107,7 @@ class ParticipantServiceImpl implements ParticipantService {
     @Override
     public RoomSnapshotResponse snapshot(UUID roomId, UUID userId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        engagement.ensureInitialized(roomId, room.hostId(), room.maxStageSeats());
         var state = roomJoin.read(roomId, userId, room.isHost(userId))
                 .orElseThrow(() -> ProblemType.NOT_IN_ROOM.because(userId + " has not joined room " + roomId));
         return new RoomSnapshotResponse(roomMapper.toResponse(room, state.stats()),
