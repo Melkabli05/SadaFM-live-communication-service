@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.room.dto;
+package com.sadafm.livecommunication.room.dto.request;
 
 import com.sadafm.livecommunication.room.domain.Engagement.*;
 import io.micronaut.core.annotation.Nullable;

@@ -1,7 +1,7 @@
 package com.sadafm.livecommunication.room.service;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
-import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import io.micronaut.core.annotation.NonNull;
 
 import java.util.UUID;

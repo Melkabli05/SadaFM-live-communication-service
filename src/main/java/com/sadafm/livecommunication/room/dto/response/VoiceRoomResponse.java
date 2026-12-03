@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.room.dto;
+package com.sadafm.livecommunication.room.dto.response;
 
 import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;

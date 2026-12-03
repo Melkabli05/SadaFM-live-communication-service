@@ -1,8 +1,8 @@
-package com.sadafm.livecommunication.participant.dto;
+package com.sadafm.livecommunication.participant.dto.response;
 
 import com.sadafm.livecommunication.participant.domain.ParticipantRole;
 import com.sadafm.livecommunication.participant.domain.RoomJoinSnapshot;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import io.micronaut.serde.annotation.Serdeable;
 
 @Serdeable.Serializable

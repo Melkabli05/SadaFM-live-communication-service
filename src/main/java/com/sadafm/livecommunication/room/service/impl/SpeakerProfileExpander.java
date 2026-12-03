@@ -2,7 +2,7 @@ package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;

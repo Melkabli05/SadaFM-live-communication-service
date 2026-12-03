@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.stage.dto;
+package com.sadafm.livecommunication.stage.dto.request;
 
 import io.micronaut.serde.annotation.Serdeable;
 

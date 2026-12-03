@@ -1,13 +1,13 @@
 package com.sadafm.livecommunication.stage.web;
 
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.room.domain.Engagement.SeatMode;
-import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
-import com.sadafm.livecommunication.stage.dto.NetworkModeRequest;
-import com.sadafm.livecommunication.stage.dto.SelfMuteRequest;
-import com.sadafm.livecommunication.stage.dto.StageResponse;
+import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.request.SelfMuteRequest;
+import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.service.StageService;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpStatus;

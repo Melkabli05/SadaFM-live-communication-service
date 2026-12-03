@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.stage.dto;
+package com.sadafm.livecommunication.stage.dto.request;
 
 import com.sadafm.livecommunication.stage.domain.NetworkMode;
 import io.micronaut.core.annotation.Nullable;

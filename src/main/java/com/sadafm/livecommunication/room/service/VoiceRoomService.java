@@ -1,11 +1,11 @@
 package com.sadafm.livecommunication.room.service;
 
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
-import com.sadafm.livecommunication.room.dto.CreateVoiceRoomRequest;
-import com.sadafm.livecommunication.room.dto.UpdateVoiceRoomRequest;
-import com.sadafm.livecommunication.room.dto.UserLivePresenceResponse;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;

@@ -2,8 +2,8 @@ package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
-import com.sadafm.livecommunication.room.dto.RoomFeedEvent;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import io.micronaut.messaging.annotation.MessageBody;
 import io.micronaut.configuration.lettuce.pubsub.annotation.MessageChannel;

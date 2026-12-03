@@ -1,7 +1,7 @@
 package com.sadafm.livecommunication.room.web;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
-import com.sadafm.livecommunication.room.dto.EngagementRequests;
+import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.http.HttpStatus;

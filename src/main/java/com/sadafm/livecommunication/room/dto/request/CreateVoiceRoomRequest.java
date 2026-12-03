@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.room.dto;
+package com.sadafm.livecommunication.room.dto.request;
 
 import com.sadafm.livecommunication.shared.config.CommunicationConstants;
 import com.sadafm.livecommunication.shared.config.VisibleText;

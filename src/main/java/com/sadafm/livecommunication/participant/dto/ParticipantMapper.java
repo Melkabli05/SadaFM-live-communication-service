@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication.participant.dto;
 
+import com.sadafm.livecommunication.participant.dto.response.ParticipantResponse;
 import com.sadafm.livecommunication.participant.domain.Participant;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;

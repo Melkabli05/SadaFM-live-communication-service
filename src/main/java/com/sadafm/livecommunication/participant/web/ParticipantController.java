@@ -1,10 +1,10 @@
 package com.sadafm.livecommunication.participant.web;
 
 import com.sadafm.livecommunication.participant.domain.AudiencePage;
-import com.sadafm.livecommunication.participant.dto.LeaveRoomRequest;
-import com.sadafm.livecommunication.participant.dto.ParticipantResponse;
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
-import com.sadafm.livecommunication.participant.dto.RoomSnapshotResponse;
+import com.sadafm.livecommunication.participant.dto.request.LeaveRoomRequest;
+import com.sadafm.livecommunication.participant.dto.response.ParticipantResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSnapshotResponse;
 import com.sadafm.livecommunication.participant.service.ParticipantService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;

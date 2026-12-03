@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication.room.dto;
 
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import org.mapstruct.Mapper;

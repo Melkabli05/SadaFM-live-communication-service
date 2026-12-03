@@ -1,7 +1,7 @@
 package com.sadafm.livecommunication.room.web;
 
-import com.sadafm.livecommunication.room.dto.RoomFeedEvent;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;

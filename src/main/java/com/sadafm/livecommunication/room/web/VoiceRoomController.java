@@ -1,13 +1,13 @@
 package com.sadafm.livecommunication.room.web;
 
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
-import com.sadafm.livecommunication.room.dto.BatchPresenceRequest;
-import com.sadafm.livecommunication.room.dto.CreateVoiceRoomRequest;
-import com.sadafm.livecommunication.room.dto.InviteToRoomRequest;
-import com.sadafm.livecommunication.room.dto.TransferHostRequest;
-import com.sadafm.livecommunication.room.dto.UpdateVoiceRoomRequest;
-import com.sadafm.livecommunication.room.dto.UserLivePresenceResponse;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.room.dto.request.BatchPresenceRequest;
+import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.InviteToRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.TransferHostRequest;
+import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;

@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.participant.dto;
+package com.sadafm.livecommunication.participant.dto.request;
 
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;

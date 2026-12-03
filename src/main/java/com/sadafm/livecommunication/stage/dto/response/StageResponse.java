@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.stage.dto;
+package com.sadafm.livecommunication.stage.dto.response;
 
 import com.sadafm.livecommunication.stage.domain.StageInviteInfo;
 import com.fasterxml.jackson.annotation.JsonInclude;

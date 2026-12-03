@@ -2,9 +2,9 @@ package com.sadafm.livecommunication.chat.web;
 
 import com.sadafm.livecommunication.chat.domain.ChatState;
 import com.sadafm.livecommunication.chat.domain.RoomComment;
-import com.sadafm.livecommunication.chat.dto.PinTopicRequest;
-import com.sadafm.livecommunication.chat.dto.PostCommentRequest;
-import com.sadafm.livecommunication.chat.dto.ReactionRequest;
+import com.sadafm.livecommunication.chat.dto.request.PinTopicRequest;
+import com.sadafm.livecommunication.chat.dto.request.PostCommentRequest;
+import com.sadafm.livecommunication.chat.dto.request.ReactionRequest;
 import com.sadafm.livecommunication.chat.service.CommentService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.http.HttpStatus;

@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.chat.dto;
+package com.sadafm.livecommunication.chat.dto.request;
 
 import com.sadafm.livecommunication.chat.domain.Reaction;
 import io.micronaut.serde.annotation.Serdeable;

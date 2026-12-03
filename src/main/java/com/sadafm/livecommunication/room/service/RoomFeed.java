@@ -1,8 +1,8 @@
 package com.sadafm.livecommunication.room.service;
 
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
-import com.sadafm.livecommunication.room.dto.RoomFeedEvent;
-import com.sadafm.livecommunication.room.dto.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import org.reactivestreams.Publisher;
 
 import java.util.UUID;

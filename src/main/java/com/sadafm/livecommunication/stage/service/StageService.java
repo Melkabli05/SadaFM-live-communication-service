@@ -1,8 +1,8 @@
 package com.sadafm.livecommunication.stage.service;
 
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
-import com.sadafm.livecommunication.stage.dto.NetworkModeRequest;
-import com.sadafm.livecommunication.stage.dto.StageResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.validation.Validated;
 import jakarta.validation.Valid;

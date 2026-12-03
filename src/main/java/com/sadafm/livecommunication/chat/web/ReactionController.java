@@ -1,6 +1,6 @@
 package com.sadafm.livecommunication.chat.web;
 
-import com.sadafm.livecommunication.chat.dto.ReactionRequest;
+import com.sadafm.livecommunication.chat.dto.request.ReactionRequest;
 import com.sadafm.livecommunication.chat.service.ReactionService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.http.HttpStatus;

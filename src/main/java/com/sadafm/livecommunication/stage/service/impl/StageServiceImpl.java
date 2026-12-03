@@ -1,7 +1,7 @@
 package com.sadafm.livecommunication.stage.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
-import com.sadafm.livecommunication.participant.dto.RoomSessionResponse;
+import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
@@ -12,8 +12,8 @@ import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.CommunicationConstants;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.stage.domain.NetworkMode;
-import com.sadafm.livecommunication.stage.dto.NetworkModeRequest;
-import com.sadafm.livecommunication.stage.dto.StageResponse;
+import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.event.StageInviteExpired;
 import com.sadafm.livecommunication.stage.repository.PrunedTrackRepository;
 import com.sadafm.livecommunication.stage.repository.StageRepository;

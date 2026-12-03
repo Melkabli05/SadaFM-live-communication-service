@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.chat.dto;
+package com.sadafm.livecommunication.chat.dto.request;
 
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.constraints.NotBlank;

@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication.stage.dto;
 
+import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.domain.StageState;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
