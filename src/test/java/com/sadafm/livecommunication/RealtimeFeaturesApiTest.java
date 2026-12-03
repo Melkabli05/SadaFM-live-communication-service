@@ -216,11 +216,13 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
     }
 
     @Test
-    void hotSeatDurationAcceptsOnlySupportedValuesAndActivityTypes() {
+    void hostCanChooseBoundedHotSeatDurationsAndModeratorsCannotSetThem() {
         String roomId = createRoom("host", "Duration validation", 3);
         join(roomId, "host");
+        join(roomId, "moderator");
+        postEmpty(roomId, "/moderators/" + id("moderator"), "host");
 
-        for (int duration : List.of(60, 120)) {
+        for (int duration : List.of(60, 90, 120, 240, 3600)) {
             assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "host",
                     Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", duration)).status());
         }
@@ -230,16 +232,19 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(HttpStatus.BAD_REQUEST, outsideRange.getStatus());
 
         var unsupportedDuration = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
-                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 90)));
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 3601)));
         assertEquals(HttpStatus.BAD_REQUEST, unsupportedDuration.getStatus());
-
-        var overMaximum = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
-                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 121)));
-        assertEquals(HttpStatus.BAD_REQUEST, overMaximum.getStatus());
 
         var unsupportedActivity = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
                 Map.of("type", "TWO_TRUTHS", "durationSeconds", 60)));
         assertEquals(HttpStatus.BAD_REQUEST, unsupportedActivity.getStatus());
+
+        var moderatorDuration = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "moderator",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 240)));
+        assertEquals(HttpStatus.FORBIDDEN, moderatorDuration.getStatus());
+
+        assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "moderator",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?")).status());
     }
 
     @Test

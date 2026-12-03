@@ -209,6 +209,7 @@ public class EngagementRepository extends RedisRepository {
     private static RuntimeException problem(String outcome) {
         return switch (outcome) {
             case "FORBIDDEN" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
+            case "HOST_ONLY" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
             case "NOT_IN_ROOM", "ABSENT" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
             case "NOT_SEATED" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
             case "FULL" -> com.sadafm.livecommunication.shared.config.ProblemType.STAGE_FULL.because("All stage seats are taken");

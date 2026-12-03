@@ -30,9 +30,9 @@ class EngagementServiceImpl implements EngagementService {
         if (request.durationSeconds() != null && request.type() != Engagement.Mode.HOT_SEAT) {
             throw ProblemType.INVALID_INPUT.because("Duration can only be set for hot seat activities");
         }
-        if (request.type() == Engagement.Mode.HOT_SEAT && request.durationSeconds() != null
-                && request.durationSeconds() != 60 && request.durationSeconds() != 120) {
-            throw ProblemType.INVALID_INPUT.because("Hot seat duration must be 60 or 120 seconds");
+        if (request.durationSeconds() != null
+                && (request.durationSeconds() < 60 || request.durationSeconds() > 3600)) {
+            throw ProblemType.INVALID_INPUT.because("Hot seat duration must be between 60 and 3600 seconds");
         }
         if (request.type() == Engagement.Mode.HOT_SEAT && visible(request.prompt(), 200) == null) {
             throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");

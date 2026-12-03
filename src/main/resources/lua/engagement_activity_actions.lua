@@ -10,6 +10,7 @@ local function save()
 end
 if action == 'start' then
   if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
+  if optional(data.durationSeconds) and user ~= host then return {'HOST_ONLY'} end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   redis.call('DEL', votes)
