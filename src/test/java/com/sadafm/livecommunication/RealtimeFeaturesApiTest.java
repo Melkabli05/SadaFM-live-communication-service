@@ -222,7 +222,7 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         join(roomId, "moderator");
         postEmpty(roomId, "/moderators/" + id("moderator"), "host");
 
-        for (int duration : List.of(60, 90, 120, 240, 3600)) {
+        for (int duration : List.of(60, 90, 120, 240, 300)) {
             assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "host",
                     Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", duration)).status());
         }
@@ -232,7 +232,7 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(HttpStatus.BAD_REQUEST, outsideRange.getStatus());
 
         var unsupportedDuration = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
-                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 3601)));
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 301)));
         assertEquals(HttpStatus.BAD_REQUEST, unsupportedDuration.getStatus());
 
         var unsupportedActivity = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "host",
