@@ -5,7 +5,6 @@ import com.sadafm.livecommunication.chat.domain.ReactionBurst;
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.participant.domain.ParticipantProfileUpdate;
 import com.sadafm.livecommunication.presence.domain.PresenceChange;
-import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.RoomRealtimeEvent;
 import com.sadafm.livecommunication.room.domain.RoomSettings;
@@ -17,7 +16,6 @@ import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,7 +33,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RoomEvents {
 
     private static final int MAX_REACTIONS_PER_MESSAGE = 24;
-    private static final int MAX_AVATAR_URL_LENGTH = 256;
 
     private static final class Pending {
         final Set<UUID> joined = new LinkedHashSet<>();
@@ -59,45 +56,6 @@ public class RoomEvents {
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Map<UUID, List<ReactionBurst>> reactions = new ConcurrentHashMap<>();
     private final Map<UUID, com.sadafm.livecommunication.room.domain.Engagement.Update> pendingPolls = new ConcurrentHashMap<>();
-
-    public static Map<String, String> buildParticipantAttributes(
-            RoomAuthority authority,
-            String position,
-            @Nullable String displayName,
-            @Nullable String avatarUrl,
-            @Nullable Long seatJoinedAtMillis) {
-        Map<String, String> attrs = new LinkedHashMap<>();
-        attrs.put("authority", authority.name());
-        attrs.put("position", position);
-        if (displayName != null && !displayName.isBlank()) {
-            attrs.put("displayName", displayName);
-        }
-        String safeAvatarUrl = sanitizeAvatarUrl(avatarUrl);
-        if (safeAvatarUrl != null) {
-            attrs.put("avatarUrl", safeAvatarUrl);
-        }
-        if (seatJoinedAtMillis != null) {
-            attrs.put("seatJoinedAt", Long.toString(seatJoinedAtMillis));
-        }
-        return Map.copyOf(attrs);
-    }
-
-    @Nullable
-    private static String sanitizeAvatarUrl(@Nullable String avatarUrl) {
-        if (avatarUrl == null) {
-            return null;
-        }
-        String trimmed = avatarUrl.trim();
-        if (trimmed.isEmpty() || trimmed.length() > MAX_AVATAR_URL_LENGTH) {
-            return null;
-        }
-        try {
-            String scheme = URI.create(trimmed).getScheme();
-            return ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) ? trimmed : null;
-        } catch (IllegalArgumentException _) {
-            return null;
-        }
-    }
 
     public void announce(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),

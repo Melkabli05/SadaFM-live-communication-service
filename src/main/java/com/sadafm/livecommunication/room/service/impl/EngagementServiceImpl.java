@@ -12,7 +12,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository.Outcome
 import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.ProblemType;
-import com.sadafm.livecommunication.shared.config.TextSanitizer;
+import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer.SeatConfiguration;
@@ -23,6 +23,7 @@ import org.zalando.problem.ThrowableProblem;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Singleton
@@ -44,22 +45,28 @@ class EngagementServiceImpl implements EngagementService {
                 && (request.durationSeconds() < 60 || request.durationSeconds() > 300)) {
             throw ProblemType.INVALID_INPUT.because("Hot seat duration must be between 60 and 300 seconds");
         }
-        if (request.type() == Engagement.Mode.HOT_SEAT && visible(request.prompt(), 200) == null) {
+
+        String prompt = TextSanitizer.cleanSingleLineWithinLimit(request.prompt(), 200);
+        String stem = TextSanitizer.cleanSingleLineWithinLimit(request.stem(), 160);
+        var statements = request.statements() == null ? null : request.statements().stream()
+                .map(statement -> TextSanitizer.cleanSingleLineWithinLimit(statement, 140))
+                .toList();
+
+        if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
             throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");
         }
-        if (request.type() == Engagement.Mode.FINISH_SENTENCE && visible(request.stem(), 160) == null) {
+        if (request.type() == Engagement.Mode.FINISH_SENTENCE && stem == null) {
             throw ProblemType.INVALID_INPUT.because("Sentence stem is required");
         }
         if (request.type() == Engagement.Mode.TWO_TRUTHS && (request.statements() == null) != (request.oddIndex() == null)) {
             throw ProblemType.INVALID_INPUT.because("Statements and odd index must be sent together");
         }
-        if (request.type() == Engagement.Mode.TWO_TRUTHS && request.statements() != null
-                && request.statements().stream().anyMatch(statement -> visible(statement, 140) == null)) {
+        if (request.type() == Engagement.Mode.TWO_TRUTHS && statements != null
+                && statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
-        EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), visible(request.prompt(), 200),
-                visible(request.stem(), 160), request.speakerUserId(), request.durationSeconds(),
-                request.statements() == null ? null : request.statements().stream().map(statement -> visible(statement, 140)).toList(),
+        EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
+                request.speakerUserId(), request.durationSeconds(), statements,
                 request.oddIndex());
         Engagement.Update update = requireUpdate(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex()));
@@ -83,8 +90,9 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update submit(UUID roomId, UUID userId, EngagementRequests.Statements request) {
-        var statements = request.statements().stream().map(statement -> visible(statement, 140)).toList();
-        if (statements.stream().anyMatch(java.util.Objects::isNull)) {
+        var statements = request.statements().stream()
+                .map(statement -> TextSanitizer.cleanSingleLineWithinLimit(statement, 140)).toList();
+        if (statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
         Engagement.Update update = requireUpdate(engagement.submit(roomId, userId, request.id(), statements, request.oddIndex()));
@@ -105,9 +113,9 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update openPoll(UUID roomId, UUID userId, EngagementRequests.OpenPoll request) {
-        String question = visible(request.question(), 140);
-        String optionA = visible(request.optionA(), 60);
-        String optionB = visible(request.optionB(), 60);
+        String question = TextSanitizer.cleanSingleLineWithinLimit(request.question(), 140);
+        String optionA = TextSanitizer.cleanSingleLineWithinLimit(request.optionA(), 60);
+        String optionB = TextSanitizer.cleanSingleLineWithinLimit(request.optionB(), 60);
         if (question == null || optionA == null || optionB == null) {
             throw ProblemType.INVALID_INPUT.because("Poll question and options must contain visible text within the allowed limits");
         }
@@ -142,7 +150,7 @@ class EngagementServiceImpl implements EngagementService {
         if (!gateway.isParticipantConnected(roomId, targetUserId)) {
             throw ProblemType.NOT_IN_ROOM.because("The selected listener is no longer connected");
         }
-        String note = visible(request.note(), 100);
+        String note = TextSanitizer.cleanSingleLineWithinLimit(request.note(), 100);
         Engagement.Invite invite = requireValue(engagement.invite(roomId, userId, targetUserId, note));
         events.announceTargetedEngagement(roomId, targetUserId, RoomEventType.MIC_INVITE,
                 new Engagement.Update(0, clock.millis(), null, null, null, invite));
@@ -230,12 +238,5 @@ class EngagementServiceImpl implements EngagementService {
             return new SeatConfiguration(authority, joinedAt, softExpiresAt);
         });
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
-    }
-
-    private static String visible(String value, int limit) {
-        if (value == null) return null;
-        String cleaned = TextSanitizer.cleanSingleLine(value);
-        if (cleaned == null || cleaned.length() > limit) return null;
-        return cleaned;
     }
 }

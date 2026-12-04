@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.participant.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
+import com.sadafm.livecommunication.media.util.LiveKitParticipantAttributes;
 import com.sadafm.livecommunication.participant.domain.AudiencePage;
 import com.sadafm.livecommunication.participant.domain.Participant;
 import com.sadafm.livecommunication.participant.dto.ParticipantMapper;
@@ -79,7 +80,7 @@ class ParticipantServiceImpl implements ParticipantService {
                 : (stage.isQueued(roomId, userId) ? "QUEUED" : "AUDIENCE");
         Long seatJoinedAt = join.onStage() ? stage.seatJoinedAtMillis(roomId, userId).orElse(null) : null;
         var profile = join.joiningProfile();
-        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+        Map<String, String> attributes = LiveKitParticipantAttributes.create(
                 authority,
                 position,
                 profile != null ? profile.displayName() : null,

@@ -1,4 +1,4 @@
-package com.sadafm.livecommunication.shared.config;
+package com.sadafm.livecommunication.shared.util;
 
 import io.micronaut.core.annotation.Nullable;
 
@@ -35,7 +35,42 @@ public final class TextSanitizer {
         return BLANK_LINES.matcher(UNWANTED_MULTI_LINE.matcher(normalized).replaceAll("")).replaceAll("\n\n").strip();
     }
 
+    @Nullable
+    public static String cleanSingleLineWithinLimit(@Nullable String text, int maxLength) {
+        requireNonNegativeLimit(maxLength);
+        String cleaned = cleanSingleLine(text);
+        return cleaned != null && cleaned.length() <= maxLength && isVisible(cleaned) ? cleaned : null;
+    }
+
+    @Nullable
+    public static String stripToLength(@Nullable String text, int maxLength) {
+        requireNonNegativeLimit(maxLength);
+        if (text == null) {
+            return null;
+        }
+        String stripped = text.strip();
+        if (stripped.isEmpty()) {
+            return null;
+        }
+        return stripped.length() <= maxLength ? stripped : truncateAtCodePointBoundary(stripped, maxLength);
+    }
+
     public static boolean isVisible(String text) {
         return VISIBLE.matcher(text).find();
+    }
+
+    private static void requireNonNegativeLimit(int maxLength) {
+        if (maxLength < 0) {
+            throw new IllegalArgumentException("maxLength must not be negative");
+        }
+    }
+
+    private static String truncateAtCodePointBoundary(String text, int maxLength) {
+        int endIndex = maxLength;
+        if (endIndex > 0 && Character.isHighSurrogate(text.charAt(endIndex - 1))
+                && Character.isLowSurrogate(text.charAt(endIndex))) {
+            endIndex--;
+        }
+        return text.substring(0, endIndex);
     }
 }

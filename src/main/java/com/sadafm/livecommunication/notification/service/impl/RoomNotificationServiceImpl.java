@@ -5,6 +5,7 @@ import com.sadafm.livecommunication.notification.domain.NotificationType;
 import com.sadafm.livecommunication.notification.integration.NotificationDispatchClient;
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
+import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.scheduling.TaskExecutors;
@@ -109,8 +110,8 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
             UUID roomId,
             @Nullable String body,
             @Nullable List<UUID> recipientIds) {
-        String actorName = preview == null ? null : clamp(preview.displayName(), 100);
-        String actorAvatar = preview == null ? null : clamp(preview.avatarUrl(), 256);
+        String actorName = preview == null ? null : TextSanitizer.stripToLength(preview.displayName(), 100);
+        String actorAvatar = preview == null ? null : TextSanitizer.stripToLength(preview.avatarUrl(), 256);
         String actorLabel = actorName != null ? actorName : defaultActorLabel;
         send(new NotificationDispatchPayload(
                 type,
@@ -118,8 +119,8 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
                 actorName,
                 actorAvatar,
                 roomId,
-                clamp(actorLabel + titleSuffix, 120),
-                clamp(body, 280),
+                TextSanitizer.stripToLength(actorLabel + titleSuffix, 120),
+                TextSanitizer.stripToLength(body, 280),
                 recipientIds));
     }
 
@@ -133,17 +134,5 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         } catch (RuntimeException e) {
             log.warn("Failed to dispatch {} notification for actor {}", payload.type(), payload.actorId(), e);
         }
-    }
-
-    @Nullable
-    private static String clamp(@Nullable String value, int maxLen) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.strip();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
     }
 }

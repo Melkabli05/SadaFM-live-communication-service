@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
+import com.sadafm.livecommunication.media.util.LiveKitParticipantAttributes;
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
 import com.sadafm.livecommunication.participant.domain.ParticipantRole;
@@ -31,7 +32,7 @@ import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
-import com.sadafm.livecommunication.shared.config.TextSanitizer;
+import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import io.micronaut.cache.CacheManager;
 import io.micronaut.cache.annotation.CacheInvalidate;
@@ -127,7 +128,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         }
         ParticipantPreview hostPreview = loadProfilePreview(hostId);
         Long seatJoinedAt = stage.seatJoinedAtMillis(saved.id(), hostId).orElse(null);
-        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+        Map<String, String> attributes = LiveKitParticipantAttributes.create(
                 RoomAuthority.HOST,
                 "ON_STAGE",
                 hostPreview != null ? hostPreview.displayName() : null,
@@ -462,7 +463,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 : (stage.isQueued(room.id(), userId) ? "QUEUED" : "AUDIENCE");
         Long seatJoinedAt = onStage ? stage.seatJoinedAtMillis(room.id(), userId).orElse(null) : null;
         ParticipantPreview profile = loadProfilePreview(userId);
-        Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
+        Map<String, String> attributes = LiveKitParticipantAttributes.create(
                 authority,
                 position,
                 profile != null ? profile.displayName() : null,

@@ -18,7 +18,7 @@ import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
-import com.sadafm.livecommunication.shared.config.TextSanitizer;
+import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import io.micronaut.core.annotation.Nullable;
 import jakarta.inject.Singleton;
@@ -73,16 +73,16 @@ class CommentServiceImpl implements CommentService {
                             @Nullable UUID replyTo, @Nullable String tip, @Nullable List<CommentMention> mentions,
                             @Nullable Integer width, @Nullable Integer height) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
-        String said = clean(content);
-        String corrected = correctedContent == null ? null : clean(correctedContent);
-        if (corrected != null && !isVisible(corrected)) {
+        String said = TextSanitizer.cleanMultiLine(content);
+        String corrected = correctedContent == null ? null : TextSanitizer.cleanMultiLine(correctedContent);
+        if (corrected != null && !TextSanitizer.isVisible(corrected)) {
             corrected = null;
         }
         String cleanedTip = tip == null ? null : TextSanitizer.cleanSingleLine(tip);
-        if (cleanedTip != null && !isVisible(cleanedTip)) {
+        if (cleanedTip != null && !TextSanitizer.isVisible(cleanedTip)) {
             cleanedTip = null;
         }
-        if (!isVisible(said)) {
+        if (!TextSanitizer.isVisible(said)) {
             throw ProblemType.INVALID_COMMENT.because("A comment cannot be empty");
         }
         if (type == CommentType.CORRECTION && corrected == null) {
@@ -231,8 +231,8 @@ class CommentServiceImpl implements CommentService {
     @Override
     public void pinTopic(UUID roomId, UUID hostId, String topic) {
         requireModeratorOrHost(roomId, hostId, "pin a topic");
-        String pinned = clean(topic);
-        if (!isVisible(pinned)) {
+        String pinned = TextSanitizer.cleanMultiLine(topic);
+        if (!TextSanitizer.isVisible(pinned)) {
             throw ProblemType.INVALID_COMMENT.because("A topic cannot be empty");
         }
         comments.pinTopic(roomId, pinned);
@@ -310,18 +310,10 @@ class CommentServiceImpl implements CommentService {
         return ProblemType.NOT_IN_ROOM.because(userId + " has not joined room " + roomId);
     }
 
-    private static boolean isVisible(String text) {
-        return TextSanitizer.isVisible(text);
-    }
-
     private VoiceRoom requireModeratorOrHost(UUID roomId, UUID requesterId, String action) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireModeratorOrHost(room, requesterId, action);
         return room;
-    }
-
-    private static String clean(String text) {
-        return TextSanitizer.cleanMultiLine(text);
     }
 
     private static boolean containsImagePayload(@Nullable String text) {
