@@ -13,12 +13,17 @@ public final class Engagement {
     public enum Mode { HOT_SEAT, TWO_TRUTHS, FINISH_SENTENCE }
     public enum Choice { A, B }
     public enum SeatMode { STANDARD, MICRO_MIC }
+    public enum ContentProvider { TATOEBA, WIKIPEDIA, OPEN_TRIVIA_DB }
+
+    @Serdeable
+    public record ContentSource(ContentProvider provider, String url, String attribution) {}
 
     @Serdeable
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Activity(UUID id, Mode type, UUID authorId, long startedAt, @Nullable Long endsAt,
                            @Nullable String prompt, @Nullable List<String> statements, @Nullable UUID speakerUserId,
-                           @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable List<Integer> counts) {}
+                           @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable List<Integer> counts,
+                           @Nullable ContentSource source) {}
 
     @Serdeable
     public record Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB) {}

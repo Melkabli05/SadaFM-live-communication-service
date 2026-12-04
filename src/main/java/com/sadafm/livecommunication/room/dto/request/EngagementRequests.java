@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.dto.request;
 import com.sadafm.livecommunication.room.domain.Engagement.*;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.util.List;
@@ -15,7 +16,9 @@ public final class EngagementRequests {
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
             @Nullable @Min(60) @Max(300) Integer durationSeconds,
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
-            @Nullable @Min(0) @Max(2) Integer oddIndex) {}
+            @Nullable @Min(0) @Max(2) Integer oddIndex, @Nullable @Valid SourceReference source) {}
+    @Serdeable public record SourceReference(@NotNull ContentProvider provider,
+            @Nullable @Size(max=120) String reference) {}
     @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}
     @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @NotNull @Min(0) @Max(2) Integer oddIndex) {}

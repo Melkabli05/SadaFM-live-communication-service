@@ -2,6 +2,7 @@ package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.room.domain.Engagement.ContentSource;
 import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
@@ -10,6 +11,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository.ActionR
 import com.sadafm.livecommunication.room.repository.EngagementRepository.InviteResponse;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.Outcome;
 import com.sadafm.livecommunication.room.service.EngagementService;
+import com.sadafm.livecommunication.room.content.EngagementContentAttribution;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
@@ -30,6 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class EngagementServiceImpl implements EngagementService {
     private final EngagementRepository engagement;
+    private final EngagementContentAttribution contentAttribution;
     private final StageRepository stage;
     private final StageSeatSynchronizer seatSynchronizer;
     private final LiveKitGateway gateway;
@@ -65,11 +68,28 @@ class EngagementServiceImpl implements EngagementService {
                 && statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
+        if (request.type() == Engagement.Mode.TWO_TRUTHS && request.source() != null) {
+            throw ProblemType.INVALID_INPUT.because("External content sources are only available for speaking prompts");
+        }
+        if (request.source() != null) {
+            String hostId = engagement.hostId(roomId);
+            if (hostId == null) {
+                throw ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
+            }
+            boolean host = hostId.equals(userId.toString());
+            if (!host && !stage.isModerator(roomId, userId)) {
+                throw ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can use external prompts");
+            }
+            if (request.durationSeconds() != null && !host) {
+                throw ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
+            }
+        }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements,
-                request.oddIndex());
+                request.oddIndex(), request.source());
+        ContentSource source = contentAttribution.from(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
-                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex()));
+                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), source));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
