@@ -7,18 +7,6 @@ micronaut:
         url: ${USER_SERVICE_URL:http://localhost:8081}
         connect-timeout: 1s
         read-timeout: 2s
-      tatoeba:
-        url: https://api.tatoeba.org
-        connect-timeout: 1s
-        read-timeout: 2s
-      open-trivia:
-        url: https://opentdb.com
-        connect-timeout: 1s
-        read-timeout: 2s
-      wikipedia:
-        url: https://en.wikipedia.org
-        connect-timeout: 1s
-        read-timeout: 2s
   application:
     name: live-communication-service
   security:
@@ -61,18 +49,6 @@ micronaut:
     active-rooms-feed:
       expire-after-write: 2s
       maximum-size: 500
-    engagement-tatoeba:
-      expire-after-write: 12h
-      maximum-size: 64
-    engagement-tatoeba-source:
-      expire-after-write: 12h
-      maximum-size: 256
-    engagement-open-trivia:
-      expire-after-write: 6h
-      maximum-size: 1
-    engagement-wikipedia:
-      expire-after-write: 12h
-      maximum-size: 1
 
 # PostgreSQL and Redis connections are intentionally NOT configured here:
 #  - locally (./gradlew run, tests) Micronaut Test Resources starts containers for them;

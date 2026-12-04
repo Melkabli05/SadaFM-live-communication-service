@@ -2,8 +2,6 @@ package com.sadafm.livecommunication.room.content;
 
 import com.sadafm.livecommunication.room.domain.Engagement.ContentProvider;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests.SourceReference;
-import com.sadafm.livecommunication.room.dto.response.TatoebaSentenceDetailResponse;
-import com.sadafm.livecommunication.room.dto.response.TatoebaSentenceResponse;
 import org.junit.jupiter.api.Test;
 import org.zalando.problem.ThrowableProblem;
 
@@ -11,38 +9,32 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EngagementContentAttributionTest {
-    private final TatoebaClient client = new TatoebaClient() {
-        @Override
-        public TatoebaSentenceDetailResponse sentence(long id) {
-            return new TatoebaSentenceDetailResponse(
-                    new TatoebaSentenceDetailResponse.Sentence(id, "CC BY 2.0 FR", "verified-owner", false));
-        }
-
-        @Override
-        public TatoebaSentenceResponse sentences(String lang, String unapproved, String orphan, String sort, int limit) {
-            return new TatoebaSentenceResponse(java.util.List.of());
-        }
-    };
-    private final EngagementContentAttribution attribution = new EngagementContentAttribution(
-            new TatoebaSourceVerifier(client));
+    private final EngagementContentAttribution attribution = new EngagementContentAttribution();
 
     @Test
     void createsAttributionsWithOnlyTrustedSourceHosts() {
-        var tatoeba = attribution.from(new SourceReference(ContentProvider.TATOEBA, "12345"));
-        var wikipedia = attribution.from(new SourceReference(ContentProvider.WIKIPEDIA, "A/B & C"));
-        var trivia = attribution.from(new SourceReference(ContentProvider.OPEN_TRIVIA_DB, null));
+        var tatoeba = attribution.from(new SourceReference(ContentProvider.TATOEBA, "12345",
+                "verified-owner", "CC BY 2.0 FR", null));
+        var wikipedia = attribution.from(new SourceReference(ContentProvider.WIKIPEDIA, "A/B & C", null, null, "fr"));
+        var legacyWikipedia = attribution.from(new SourceReference(ContentProvider.WIKIPEDIA, "Old client", null, null, null));
+        var trivia = attribution.from(new SourceReference(ContentProvider.OPEN_TRIVIA_DB, null, null, null, null));
 
         assertEquals("https://tatoeba.org/en/sentences/12345", tatoeba.url());
         assertEquals("Tatoeba · verified-owner · CC BY 2.0 FR", tatoeba.attribution());
-        assertEquals("https://en.wikipedia.org/wiki/A%2FB_%26_C", wikipedia.url());
+        assertEquals("https://fr.wikipedia.org/wiki/A%2FB_%26_C", wikipedia.url());
+        assertEquals("https://en.wikipedia.org/wiki/Old_client", legacyWikipedia.url());
         assertEquals("https://opentdb.com/api_config.php", trivia.url());
     }
 
     @Test
     void rejectsMalformedSentenceIdsAndBlankWikipediaTitles() {
         assertThrows(ThrowableProblem.class, () -> attribution.from(
-                new SourceReference(ContentProvider.TATOEBA, "123/../external")));
+                new SourceReference(ContentProvider.TATOEBA, "123/../external", "owner", "CC BY 2.0 FR", null)));
         assertThrows(ThrowableProblem.class, () -> attribution.from(
-                new SourceReference(ContentProvider.WIKIPEDIA, "  ")));
+                new SourceReference(ContentProvider.WIKIPEDIA, "  ", null, null, "en")));
+        assertThrows(ThrowableProblem.class, () -> attribution.from(
+                new SourceReference(ContentProvider.TATOEBA, "12345", "owner", "CC BY-NC 4.0", null)));
+        assertThrows(ThrowableProblem.class, () -> attribution.from(
+                new SourceReference(ContentProvider.WIKIPEDIA, "Example", null, null, "evil.example")));
     }
 }

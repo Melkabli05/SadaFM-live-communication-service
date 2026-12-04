@@ -29,6 +29,9 @@ local function publicActivity(activity)
   if visible.type == 'TWO_TRUTHS' then
     if not visible.revealed then visible.oddIndex = nil end
     visible.revealed = nil
+  elseif visible.type == 'QUIZ_ROUND' then
+    if not visible.revealed then visible.answerIndex = nil end
+    visible.revealed = nil
   end
   return visible
 end

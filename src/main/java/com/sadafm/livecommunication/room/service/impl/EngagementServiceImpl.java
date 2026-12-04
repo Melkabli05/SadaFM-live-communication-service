@@ -24,6 +24,7 @@ import org.zalando.problem.ThrowableProblem;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,18 +42,22 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update start(UUID roomId, UUID userId, EngagementRequests.Start request) {
-        if (request.durationSeconds() != null && request.type() != Engagement.Mode.HOT_SEAT) {
-            throw ProblemType.INVALID_INPUT.because("Duration can only be set for hot seat activities");
+        if (request.durationSeconds() != null && request.type() != Engagement.Mode.HOT_SEAT
+                && request.type() != Engagement.Mode.QUIZ_ROUND) {
+            throw ProblemType.INVALID_INPUT.because("Duration can only be set for timed speaking activities");
         }
         if (request.durationSeconds() != null
                 && (request.durationSeconds() < 60 || request.durationSeconds() > 300)) {
-            throw ProblemType.INVALID_INPUT.because("Hot seat duration must be between 60 and 300 seconds");
+            throw ProblemType.INVALID_INPUT.because("Activity duration must be between 60 and 300 seconds");
         }
 
         String prompt = TextSanitizer.cleanSingleLineWithinLimit(request.prompt(), 200);
         String stem = TextSanitizer.cleanSingleLineWithinLimit(request.stem(), 160);
         var statements = request.statements() == null ? null : request.statements().stream()
                 .map(statement -> TextSanitizer.cleanSingleLineWithinLimit(statement, 140))
+                .toList();
+        var options = request.options() == null ? null : request.options().stream()
+                .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
                 .toList();
 
         if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
@@ -64,32 +69,35 @@ class EngagementServiceImpl implements EngagementService {
         if (request.type() == Engagement.Mode.TWO_TRUTHS && (request.statements() == null) != (request.oddIndex() == null)) {
             throw ProblemType.INVALID_INPUT.because("Statements and odd index must be sent together");
         }
+        if (request.type() != Engagement.Mode.TWO_TRUTHS
+                && (request.statements() != null || request.oddIndex() != null)) {
+            throw ProblemType.INVALID_INPUT.because("Statements and odd index are only available for Two truths");
+        }
         if (request.type() == Engagement.Mode.TWO_TRUTHS && statements != null
                 && statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
+        if (request.type() == Engagement.Mode.QUIZ_ROUND) {
+            if (prompt == null || options == null || options.size() < 2 || options.size() > 4
+                    || options.stream().anyMatch(Objects::isNull) || request.answerIndex() == null
+                    || request.answerIndex() >= options.size()
+                    || options.stream().map(option -> option.strip().toLowerCase(Locale.ROOT))
+                    .distinct().count() != options.size()) {
+                throw ProblemType.INVALID_INPUT.because("A quiz needs a question, distinct options, and a valid answer");
+            }
+        } else if (request.options() != null || request.answerIndex() != null) {
+            throw ProblemType.INVALID_INPUT.because("Answer options are only available for quiz rounds");
+        }
         if (request.type() == Engagement.Mode.TWO_TRUTHS && request.source() != null) {
             throw ProblemType.INVALID_INPUT.because("External content sources are only available for speaking prompts");
         }
-        if (request.source() != null) {
-            String hostId = engagement.hostId(roomId);
-            if (hostId == null) {
-                throw ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
-            }
-            boolean host = hostId.equals(userId.toString());
-            if (!host && !stage.isModerator(roomId, userId)) {
-                throw ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can use external prompts");
-            }
-            if (request.durationSeconds() != null && !host) {
-                throw ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
-            }
-        }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements,
-                request.oddIndex(), request.source());
+                request.oddIndex(), options, request.answerIndex(), request.source());
         ContentSource source = contentAttribution.from(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
-                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), source));
+                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
+                safe.answerIndex(), source));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -243,6 +251,7 @@ class EngagementServiceImpl implements EngagementService {
             case NO_INVITE -> ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");
             case NOT_QUEUED -> ProblemType.STAGE_FULL.because("Could not start the Micro-Mic pass");
             case ROOM_CLOSED -> ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
+            case INVALID_CHOICE -> ProblemType.INVALID_INPUT.because("Choose an answer from this round");
             case OK, VOTED, DECLINED, SEATED -> throw new IllegalStateException("A successful engagement outcome cannot become a problem");
         };
     }

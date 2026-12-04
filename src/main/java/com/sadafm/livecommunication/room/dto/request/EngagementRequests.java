@@ -16,13 +16,16 @@ public final class EngagementRequests {
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
             @Nullable @Min(60) @Max(300) Integer durationSeconds,
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
-            @Nullable @Min(0) @Max(2) Integer oddIndex, @Nullable @Valid SourceReference source) {}
+            @Nullable @Min(0) @Max(2) Integer oddIndex,
+            @Nullable @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
+            @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Valid SourceReference source) {}
     @Serdeable public record SourceReference(@NotNull ContentProvider provider,
-            @Nullable @Size(max=120) String reference) {}
+            @Nullable @Size(max=120) String reference, @Nullable @Size(max=80) String contributor,
+            @Nullable @Size(max=40) String license, @Nullable @Pattern(regexp="[a-z]{2,3}") String language) {}
     @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}
     @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @NotNull @Min(0) @Max(2) Integer oddIndex) {}
-    @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(2) Integer choice) {}
+    @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(3) Integer choice) {}
     @Serdeable public record OpenPoll(@NotBlank @Size(max=140) String question,
             @NotBlank @Size(max=60) String optionA, @NotBlank @Size(max=60) String optionB) {}
     @Serdeable public record Vote(@Nullable UUID id, @NotNull Choice choice) {}

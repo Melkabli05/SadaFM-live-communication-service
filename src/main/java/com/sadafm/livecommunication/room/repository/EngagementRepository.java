@@ -21,7 +21,7 @@ import java.util.UUID;
 public class EngagementRepository extends RedisRepository {
     public enum Outcome {
         OK, VOTED, DECLINED, SEATED, FORBIDDEN, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
-        ON_STAGE, TOO_FAST, ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED
+        ON_STAGE, TOO_FAST, ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE
     }
 
     public record ActionResult<T>(Outcome outcome, @Nullable T value) {}
@@ -71,7 +71,8 @@ public class EngagementRepository extends RedisRepository {
     }
 
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
-                                                 UUID speakerUserId, Integer durationSeconds, List<String> statements, Integer oddIndex,
+                                                 UUID speakerUserId, Integer durationSeconds, List<String> statements,
+                                                 Integer oddIndex, List<String> options, Integer answerIndex,
                                                  Engagement.ContentSource source) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
@@ -81,6 +82,8 @@ public class EngagementRepository extends RedisRepository {
         data.put("speakerUserId", string(speakerUserId));
         data.put("statements", statements);
         data.put("oddIndex", oddIndex);
+        data.put("options", options);
+        data.put("answerIndex", answerIndex);
         data.put("source", source);
         return runJson(activity, roomId, userId, userId, "start", data, Engagement.Update.class);
     }

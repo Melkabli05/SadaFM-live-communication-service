@@ -24,6 +24,11 @@ if action == 'start' then
     end
   else
     activity.prompt = data.prompt
+    if data.type == 'QUIZ_ROUND' then
+      activity.options = data.options
+      redis.call('HSET', votes, 'answer', data.answerIndex)
+      redis.call('EXPIRE', votes, ttl)
+    end
     local durationSeconds = optional(data.durationSeconds)
     if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
     if data.type == 'FINISH_SENTENCE' then activity.turn = 1 end
@@ -51,8 +56,10 @@ if action == 'next' then
   activity.speakerUserId = speaker
   return save()
 end
-if activity.type ~= 'TWO_TRUTHS' or activity.revealed then return {'ROUND_CHANGED'} end
+local guessable = activity.type == 'TWO_TRUTHS' or activity.type == 'QUIZ_ROUND'
+if not guessable or activity.revealed then return {'ROUND_CHANGED'} end
 if action == 'submit' then
+  if activity.type ~= 'TWO_TRUTHS' then return {'ROUND_CHANGED'} end
   if not moderator and (not seated(user) or (activity.speakerUserId and activity.speakerUserId ~= user)) then return {'FORBIDDEN'} end
   if activity.statements then return {'ROUND_CHANGED'} end
   activity.authorId = user
@@ -61,21 +68,30 @@ if action == 'submit' then
   redis.call('EXPIRE', votes, ttl)
   return save()
 end
-if not activity.statements then return {'ROUND_CHANGED'} end
+if not activity.statements and not activity.options then return {'ROUND_CHANGED'} end
 if action == 'guess' then
   if not present(user) then return {'NOT_IN_ROOM'} end
+  local choice = tonumber(data.choice)
+  local optionCount = activity.options and #activity.options or #activity.statements
+  if not choice or choice < 0 or choice >= optionCount then return {'INVALID_CHOICE'} end
   local previous = redis.call('HGET', votes, user)
-  local choice = tostring(data.choice)
-  if previous ~= choice then
+  local choiceKey = tostring(choice)
+  if previous ~= choiceKey then
     if previous then redis.call('HINCRBY', votes, 'count:' .. previous, -1) end
-    redis.call('HINCRBY', votes, 'count:' .. choice, 1)
-    redis.call('HSET', votes, user, choice)
+    redis.call('HINCRBY', votes, 'count:' .. choiceKey, 1)
+    redis.call('HSET', votes, user, choiceKey)
   end
   redis.call('EXPIRE', votes, ttl)
   return {'VOTED'}
 end
 if not moderator and activity.authorId ~= user then return {'FORBIDDEN'} end
-activity.oddIndex = tonumber(redis.call('HGET', votes, 'answer'))
+local answerIndex = tonumber(redis.call('HGET', votes, 'answer'))
+if activity.type == 'QUIZ_ROUND' then
+  activity.answerIndex = answerIndex
+else
+  activity.oddIndex = answerIndex
+end
 activity.revealed = true
-for i=0,2 do activity.counts = activity.counts or {}; activity.counts[i+1] = tonumber(redis.call('HGET', votes, 'count:' .. i) or 0) end
+local optionCount = activity.options and #activity.options or #activity.statements
+for i=0,optionCount-1 do activity.counts = activity.counts or {}; activity.counts[i+1] = tonumber(redis.call('HGET', votes, 'count:' .. i) or 0) end
 return save()

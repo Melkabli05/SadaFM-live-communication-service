@@ -248,6 +248,43 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void quizAnswersStayPrivateUntilTheHostRevealsThem() {
+        String roomId = createRoom("host", "Quick quiz", 3);
+        join(roomId, "host");
+        join(roomId, "guest");
+
+        var forbiddenStart = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "guest",
+                Map.of("type", "QUIZ_ROUND", "prompt", "Pick one", "options", List.of("A", "B"), "answerIndex", 1)));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenStart.getStatus());
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "QUIZ_ROUND", "prompt", "Pick one", "options", List.of("A", "B", "C", "D"),
+                "answerIndex", 3));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> startedActivity = (Map<String, Object>) startedUpdate.get("activity");
+        String activityId = (String) startedActivity.get("id");
+        assertFalse(startedActivity.containsKey("answerIndex"));
+
+        Map<String, Object> guestSession = join(roomId, "guest");
+        Map<String, Object> snapshot = (Map<String, Object>) guestSession.get("snapshot");
+        Map<String, Object> guestActivity = (Map<String, Object>) snapshot.get("activity");
+        assertFalse(guestActivity.containsKey("answerIndex"));
+
+        assertEquals(HttpStatus.NO_CONTENT, postJson(roomId, "/activity/guess", "guest",
+                Map.of("id", activityId, "choice", 3)).status());
+        var invalidChoice = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity/guess", "guest",
+                Map.of("id", activityId, "choice", 4)));
+        assertEquals(HttpStatus.BAD_REQUEST, invalidChoice.getStatus());
+
+        var revealed = postJson(roomId, "/activity/reveal", "host", Map.of("id", activityId));
+        Map<String, Object> revealUpdate = (Map<String, Object>) revealed.body();
+        Map<String, Object> revealedActivity = (Map<String, Object>) revealUpdate.get("activity");
+        assertEquals(3, revealedActivity.get("answerIndex"));
+        assertEquals(List.of(0, 0, 0, 1), revealedActivity.get("counts"));
+    }
+
+    @Test
     void peopleArrivingAndLeavingAreAnnouncedInBatchesNotOneByOne() {
         String roomId = createRoom("host", "Crowd", 3);
         for (int i = 0; i < 6; i++) {

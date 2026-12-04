@@ -6,6 +6,9 @@ local function publicActivity(value)
   if value.type == 'TWO_TRUTHS' then
     if not value.revealed then value.oddIndex = nil end
     value.revealed = nil
+  elseif value.type == 'QUIZ_ROUND' then
+    if not value.revealed then value.answerIndex = nil end
+    value.revealed = nil
   end
   return value
 end
