@@ -26,6 +26,7 @@ end
 local function publicActivity(activity)
   if not activity then return nil end
   local visible = cjson.decode(cjson.encode(activity))
+  visible.source = nil
   if visible.type == 'TWO_TRUTHS' then
     if not visible.revealed then visible.oddIndex = nil end
     visible.revealed = nil

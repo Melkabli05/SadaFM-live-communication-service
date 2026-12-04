@@ -72,8 +72,8 @@ public class EngagementRepository extends RedisRepository {
 
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
                                                  UUID speakerUserId, Integer durationSeconds, List<String> statements,
-                                                 Integer oddIndex, List<String> options, Integer answerIndex, String answerText,
-                                                 Engagement.ContentSource source) {
+                                                 Integer oddIndex, List<String> options, Integer answerIndex,
+                                                 String answerText) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
         data.put("type", type.name());
@@ -85,7 +85,6 @@ public class EngagementRepository extends RedisRepository {
         data.put("options", options);
         data.put("answerIndex", answerIndex);
         data.put("answerText", answerText);
-        data.put("source", source);
         return runJson(activity, roomId, userId, userId, "start", data, Engagement.Update.class);
     }
 

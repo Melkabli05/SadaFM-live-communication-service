@@ -268,11 +268,13 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> startedActivity = (Map<String, Object>) startedUpdate.get("activity");
         String activityId = (String) startedActivity.get("id");
         assertFalse(startedActivity.containsKey("answerIndex"));
+        assertFalse(startedActivity.containsKey("source"));
 
         Map<String, Object> guestSession = join(roomId, "guest");
         Map<String, Object> snapshot = (Map<String, Object>) guestSession.get("snapshot");
         Map<String, Object> guestActivity = (Map<String, Object>) snapshot.get("activity");
         assertFalse(guestActivity.containsKey("answerIndex"));
+        assertFalse(guestActivity.containsKey("source"));
 
         assertEquals(HttpStatus.NO_CONTENT, postJson(roomId, "/activity/guess", "guest",
                 Map.of("id", activityId, "choice", 3)).status());
@@ -292,11 +294,13 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> wordActivity = (Map<String, Object>) wordUpdate.get("activity");
         String wordActivityId = (String) wordActivity.get("id");
         assertFalse(wordActivity.containsKey("answerText"));
+        assertFalse(wordActivity.containsKey("source"));
 
         Map<String, Object> updatedGuestSession = join(roomId, "guest");
         Map<String, Object> updatedSnapshot = (Map<String, Object>) updatedGuestSession.get("snapshot");
         Map<String, Object> hiddenWordActivity = (Map<String, Object>) updatedSnapshot.get("activity");
         assertFalse(hiddenWordActivity.containsKey("answerText"));
+        assertFalse(hiddenWordActivity.containsKey("source"));
 
         var wordReveal = postJson(roomId, "/activity/reveal", "host", Map.of("id", wordActivityId));
         Map<String, Object> wordRevealUpdate = (Map<String, Object>) wordReveal.body();

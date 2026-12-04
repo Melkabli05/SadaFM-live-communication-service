@@ -16,15 +16,12 @@ public final class Engagement {
     public enum ContentProvider { TATOEBA, WIKIPEDIA, OPEN_TRIVIA_DB }
 
     @Serdeable
-    public record ContentSource(ContentProvider provider, String url, String attribution) {}
-
-    @Serdeable
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Activity(UUID id, Mode type, UUID authorId, long startedAt, @Nullable Long endsAt,
                            @Nullable String prompt, @Nullable List<String> statements, @Nullable UUID speakerUserId,
                            @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable List<Integer> counts,
-                           @Nullable ContentSource source, @Nullable List<String> options,
-                           @Nullable Integer answerIndex, @Nullable String answerText) {}
+                           @Nullable List<String> options, @Nullable Integer answerIndex,
+                           @Nullable String answerText) {}
 
     @Serdeable
     public record Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB) {}

@@ -15,7 +15,6 @@ if action == 'start' then
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   redis.call('DEL', votes)
   activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
-  if optional(data.source) then activity.source = data.source end
   if data.type == 'TWO_TRUTHS' then
     activity.statements = optional(data.statements)
     if activity.statements then
