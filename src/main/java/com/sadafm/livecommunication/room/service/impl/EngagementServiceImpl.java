@@ -68,7 +68,7 @@ class EngagementServiceImpl implements EngagementService {
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements,
                 request.oddIndex());
-        Engagement.Update update = requireUpdate(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
+        Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
@@ -76,14 +76,14 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update reveal(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = requireUpdate(engagement.activity(roomId, userId, "reveal", request.id(), request.speakerUserId()));
+        Engagement.Update update = requireValue(engagement.activity(roomId, userId, "reveal", request.id(), request.speakerUserId()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_REVEALED, update);
         return update;
     }
 
     @Override
     public Engagement.Update nextTurn(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = requireUpdate(engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId()));
+        Engagement.Update update = requireValue(engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -95,7 +95,7 @@ class EngagementServiceImpl implements EngagementService {
         if (statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
-        Engagement.Update update = requireUpdate(engagement.submit(roomId, userId, request.id(), statements, request.oddIndex()));
+        Engagement.Update update = requireValue(engagement.submit(roomId, userId, request.id(), statements, request.oddIndex()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -107,7 +107,7 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public void clear(UUID roomId, UUID userId) {
-        Engagement.Update update = requireUpdate(engagement.activity(roomId, userId, "clear", null, null));
+        Engagement.Update update = requireValue(engagement.activity(roomId, userId, "clear", null, null));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_CLEARED, update);
     }
 
@@ -119,28 +119,28 @@ class EngagementServiceImpl implements EngagementService {
         if (question == null || optionA == null || optionB == null) {
             throw ProblemType.INVALID_INPUT.because("Poll question and options must contain visible text within the allowed limits");
         }
-        Engagement.Update update = requireUpdate(engagement.openPoll(roomId, userId, question, optionA, optionB));
+        Engagement.Update update = requireValue(engagement.openPoll(roomId, userId, question, optionA, optionB));
         events.announceEngagement(roomId, RoomEventType.POLL_OPENED, update);
         return update;
     }
 
     @Override
     public Engagement.Update vote(UUID roomId, UUID userId, EngagementRequests.Vote request) {
-        Engagement.Update update = requireUpdate(engagement.vote(roomId, userId, request.id(), request.choice()));
+        Engagement.Update update = requireValue(engagement.vote(roomId, userId, request.id(), request.choice()));
         events.announceEngagement(roomId, RoomEventType.POLL_UPDATED, update);
         return update;
     }
 
     @Override
     public Engagement.Update closePoll(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = requireUpdate(engagement.closePoll(roomId, userId, request.id()));
+        Engagement.Update update = requireValue(engagement.closePoll(roomId, userId, request.id()));
         events.announceEngagement(roomId, RoomEventType.POLL_CLOSED, update);
         return update;
     }
 
     @Override
     public Engagement.Update toggleMicroMic(UUID roomId, UUID userId, boolean enabled) {
-        Engagement.Update update = requireUpdate(engagement.toggleMicroMic(roomId, userId, enabled));
+        Engagement.Update update = requireValue(engagement.toggleMicroMic(roomId, userId, enabled));
         events.announceEngagement(roomId, RoomEventType.MICRO_MIC_UPDATED, update);
         return update;
     }
@@ -189,10 +189,6 @@ class EngagementServiceImpl implements EngagementService {
         gateway.updateParticipantAttributes(roomId, targetUserId, Map.of(
                 "seatMode", "MICRO_MIC", "softExpiresAt", Long.toString(expiresAt)));
         events.announceWithExpiry(roomId, RoomEventType.MICRO_MIC_UPDATED, targetUserId, Instant.ofEpochMilli(expiresAt));
-    }
-
-    private static Engagement.Update requireUpdate(ActionResult<Engagement.Update> result) {
-        return requireValue(result);
     }
 
     private static <T> T requireValue(ActionResult<T> result) {

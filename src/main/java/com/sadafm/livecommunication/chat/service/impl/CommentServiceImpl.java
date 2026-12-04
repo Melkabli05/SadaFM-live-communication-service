@@ -322,7 +322,7 @@ class CommentServiceImpl implements CommentService {
 
     private static boolean isValidGifUrl(String url) {
         try {
-            URI uri = URI.create(url.trim());
+            URI uri = URI.create(url.strip());
             if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
                 return false;
             }

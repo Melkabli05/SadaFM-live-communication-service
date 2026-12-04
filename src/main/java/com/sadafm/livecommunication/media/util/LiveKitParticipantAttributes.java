@@ -40,7 +40,7 @@ public final class LiveKitParticipantAttributes {
         if (avatarUrl == null) {
             return null;
         }
-        String trimmed = avatarUrl.trim();
+        String trimmed = avatarUrl.strip();
         if (trimmed.isEmpty() || trimmed.length() > MAX_AVATAR_URL_LENGTH) {
             return null;
         }
