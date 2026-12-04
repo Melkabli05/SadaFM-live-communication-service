@@ -1,5 +1,7 @@
 package com.sadafm.livecommunication.media.service.impl;
 
+import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.sadafm.livecommunication.media.service.LiveKitWebhookService;
 import com.sadafm.livecommunication.participant.service.ParticipantService;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
@@ -41,7 +43,13 @@ class LiveKitWebhookServiceImpl implements LiveKitWebhookService {
         try {
             return receiver.receive(body, authorizationHeader);
         } catch (Exception e) {
-            throw ProblemType.INVALID_WEBHOOK_SIGNATURE.because("Invalid LiveKit webhook signature");
+            if (e instanceof InvalidProtocolBufferException) {
+                throw ProblemType.INVALID_INPUT.because("Invalid LiveKit webhook payload");
+            }
+            if (e instanceof JWTVerificationException || e instanceof IllegalArgumentException) {
+                throw ProblemType.INVALID_WEBHOOK_SIGNATURE.because("Invalid LiveKit webhook signature");
+            }
+            throw new IllegalStateException("LiveKit webhook processing failed", e);
         }
     }
 

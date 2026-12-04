@@ -88,6 +88,16 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAnyPackage(SERVICE, CONTROLLER, INTEGRATION, DTO);
 
     @ArchTest
+    static final ArchRule repositories_do_not_depend_on_http_errors = noClasses()
+            .that().resideInAPackage(REPOSITORY)
+            .should().dependOnClassesThat().resideInAnyPackage("io.micronaut.http..", "org.zalando.problem..");
+
+    @ArchTest
+    static final ArchRule repositories_do_not_translate_problem_types = noClasses()
+            .that().resideInAPackage(REPOSITORY)
+            .should().dependOnClassesThat().haveNameMatching("\\Q" + ROOT + "shared.config.ProblemType\\E");
+
+    @ArchTest
     static final ArchRule the_gateway_is_a_passive_client_of_the_media_server = noClasses()
             .that().resideInAPackage(ROOT + "media.integration..")
             .should().dependOnClassesThat().resideInAnyPackage(SERVICE, CONTROLLER, REPOSITORY, DTO);

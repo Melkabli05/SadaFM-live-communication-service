@@ -1,22 +1,33 @@
 package com.sadafm.livecommunication.room.repository;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
-import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.io.ResourceResolver;
 import io.micronaut.serde.ObjectMapper;
 import jakarta.inject.Singleton;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Singleton
 public class EngagementRepository extends RedisRepository {
+    public enum Outcome {
+        OK, VOTED, DECLINED, SEATED, FORBIDDEN, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
+        ON_STAGE, TOO_FAST, ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED
+    }
+
+    public record ActionResult<T>(Outcome outcome, @Nullable T value) {}
+
+    public record InviteResponse(Outcome outcome, @Nullable UUID inviterId, @Nullable Engagement.SeatPass seat) {}
+
     private final Clock clock;
     private final ObjectMapper json;
     private final LuaScript settings;
@@ -59,9 +70,9 @@ public class EngagementRepository extends RedisRepository {
                 inviteKeyPrefix(roomId), inviteCooldownPrefix(roomId));
     }
 
-    public Engagement.Update start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
-                                   UUID speakerUserId, Integer durationSeconds, List<String> statements, Integer oddIndex) {
-        var data = new java.util.LinkedHashMap<String,Object>();
+    public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
+                                                 UUID speakerUserId, Integer durationSeconds, List<String> statements, Integer oddIndex) {
+        var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
         data.put("type", type.name());
         data.put("prompt", type == Engagement.Mode.FINISH_SENTENCE ? stem : prompt);
@@ -69,68 +80,79 @@ public class EngagementRepository extends RedisRepository {
         data.put("speakerUserId", string(speakerUserId));
         data.put("statements", statements);
         data.put("oddIndex", oddIndex);
-        return run(activity, roomId, userId, "start", data, Engagement.Update.class);
+        return runJson(activity, roomId, userId, userId, "start", data, Engagement.Update.class);
     }
 
-    public Engagement.Update activity(UUID roomId, UUID userId, String action, UUID id, UUID speakerUserId) {
-        var data = new java.util.LinkedHashMap<String,Object>();
+    public ActionResult<Engagement.Update> activity(UUID roomId, UUID userId, String action, UUID id, UUID speakerUserId) {
+        var data = new LinkedHashMap<String,Object>();
         data.put("id", string(id));
         data.put("speakerUserId", string(speakerUserId));
-        return run(activity, roomId, userId, action, data, Engagement.Update.class);
+        return runJson(activity, roomId, userId, userId, action, data, Engagement.Update.class);
     }
 
-    public Engagement.Update submit(UUID roomId, UUID userId, UUID id, List<String> statements, Integer oddIndex) {
-        return run(activity, roomId, userId, "submit", data(
+    public ActionResult<Engagement.Update> submit(UUID roomId, UUID userId, UUID id, List<String> statements, Integer oddIndex) {
+        return runJson(activity, roomId, userId, userId, "submit", data(
                 "id", id.toString(), "statements", statements, "oddIndex", oddIndex), Engagement.Update.class);
     }
 
-    public void guess(UUID roomId, UUID userId, UUID id, Integer choice) {
-        run(activity, roomId, userId, "guess", data("id", string(id), "choice", String.valueOf(choice)), String.class);
+    public Outcome guess(UUID roomId, UUID userId, UUID id, Integer choice) {
+        return outcome(activity, roomId, userId, userId, "guess",
+                data("id", string(id), "choice", String.valueOf(choice)));
     }
 
-    public Engagement.Update openPoll(UUID roomId, UUID userId, String question, String optionA, String optionB) {
-        return run(poll, roomId, userId, "open", java.util.Map.of("id", UUID.randomUUID().toString(), "question", question,
+    public ActionResult<Engagement.Update> openPoll(UUID roomId, UUID userId, String question, String optionA, String optionB) {
+        return runJson(poll, roomId, userId, userId, "open", Map.of("id", UUID.randomUUID().toString(), "question", question,
                 "optionA", optionA, "optionB", optionB), Engagement.Update.class);
     }
 
-    public Engagement.Update vote(UUID roomId, UUID userId, UUID id, Engagement.Choice choice) {
-        return run(poll, roomId, userId, "vote", data("id", string(id), "choice", choice.name()), Engagement.Update.class);
+    public ActionResult<Engagement.Update> vote(UUID roomId, UUID userId, UUID id, Engagement.Choice choice) {
+        return runJson(poll, roomId, userId, userId, "vote", data("id", string(id), "choice", choice.name()), Engagement.Update.class);
     }
 
-    public Engagement.Update closePoll(UUID roomId, UUID userId, UUID id) {
-        return run(poll, roomId, userId, "close", data("id", string(id)), Engagement.Update.class);
+    public ActionResult<Engagement.Update> closePoll(UUID roomId, UUID userId, UUID id) {
+        return runJson(poll, roomId, userId, userId, "close", data("id", string(id)), Engagement.Update.class);
     }
 
-    public Engagement.Update toggleMicroMic(UUID roomId, UUID userId, boolean enabled) {
-        return run(mic, roomId, userId, "toggle", java.util.Map.of("enabled", enabled), Engagement.Update.class);
+    public ActionResult<Engagement.Update> toggleMicroMic(UUID roomId, UUID userId, boolean enabled) {
+        return runJson(mic, roomId, userId, userId, "toggle", Map.of("enabled", enabled), Engagement.Update.class);
     }
 
-    public Engagement.Invite invite(UUID roomId, UUID userId, UUID targetId, String note) {
-        var data = new java.util.LinkedHashMap<String,Object>();
+    public ActionResult<Engagement.Invite> invite(UUID roomId, UUID userId, UUID targetId, String note) {
+        var data = new LinkedHashMap<String,Object>();
         data.put("target", targetId.toString());
         data.put("id", UUID.randomUUID().toString());
         data.put("note", note);
-        return run(mic, roomId, userId, "invite", data, Engagement.Invite.class);
+        return runJson(mic, roomId, userId, targetId, "invite", data, Engagement.Invite.class);
     }
 
-    public String[] respond(UUID roomId, UUID userId, UUID id, boolean accept) {
-        var data = new java.util.LinkedHashMap<String,Object>();
+    public InviteResponse respond(UUID roomId, UUID userId, UUID id, boolean accept) {
+        var data = new LinkedHashMap<String, Object>();
         data.put("target", userId.toString());
         data.put("accept", accept);
         data.put("id", string(id));
-        return response(mic, roomId, userId, "respond", data);
+        List<String> result = execute(mic, roomId, userId, userId, "respond", data);
+        Outcome outcome = parseOutcome(result);
+        if (outcome == Outcome.DECLINED) {
+            return new InviteResponse(outcome, uuidField(result, 1), null);
+        }
+        if (outcome == Outcome.SEATED) {
+            return new InviteResponse(outcome, null, seat(result));
+        }
+        return new InviteResponse(outcome, null, null);
     }
 
-    public String[] microJoin(UUID roomId, UUID userId) {
-        return response(mic, roomId, userId, "join", java.util.Map.of("target", userId.toString()));
+    public ActionResult<Engagement.SeatPass> microJoin(UUID roomId, UUID userId) {
+        return seatResult(mic, roomId, userId, userId, "join", Map.of("target", userId.toString()));
     }
 
-    public String[] promoteMicro(UUID roomId, UUID userId, UUID targetId) {
-        return response(mic, roomId, userId, "promote", java.util.Map.of("target", targetId.toString()));
+    public ActionResult<Engagement.SeatPass> promoteMicro(UUID roomId, UUID userId, UUID targetId) {
+        return seatResult(mic, roomId, userId, targetId, "promote", Map.of("target", targetId.toString()));
     }
 
-    public String extendMicro(UUID roomId, UUID userId, UUID targetId) {
-        return run(mic, roomId, userId, "extend", java.util.Map.of("target", targetId.toString()), String.class);
+    public ActionResult<Long> extendMicro(UUID roomId, UUID userId, UUID targetId) {
+        List<String> result = execute(mic, roomId, userId, targetId, "extend", Map.of("target", targetId.toString()));
+        Outcome outcome = parseOutcome(result);
+        return new ActionResult<>(outcome, outcome == Outcome.OK ? longField(result, 1) : null);
     }
 
     public Engagement.SeatPass seatPass(UUID roomId, UUID userId) {
@@ -139,7 +161,7 @@ public class EngagementRepository extends RedisRepository {
         try {
             return json.readValue(encoded, Engagement.SeatPass.class);
         } catch (IOException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Redis returned invalid stage pass data", e);
         }
     }
 
@@ -154,29 +176,74 @@ public class EngagementRepository extends RedisRepository {
         try {
             return json.readValue(encoded, Engagement.Snapshot.class);
         } catch (IOException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Redis returned invalid engagement snapshot data", e);
         }
     }
 
-    private <T> T run(LuaScript script, UUID roomId, UUID userId, String action, Object data, Class<T> type) {
-        String[] result = response(script, roomId, userId, action, data);
-        if (!"OK".equals(result[0]) && !"VOTED".equals(result[0])) {
-            throw problem(result[0]);
-        }
-        if (type == String.class) return result.length > 1 ? type.cast(result[1]) : null;
+    private <T> ActionResult<T> runJson(LuaScript script, UUID roomId, UUID userId, UUID targetId,
+                                         String action, Object data, Class<T> type) {
+        List<String> result = execute(script, roomId, userId, targetId, action, data);
+        Outcome outcome = parseOutcome(result);
+        if (outcome != Outcome.OK) return new ActionResult<>(outcome, null);
         try {
-            return json.readValue(result.length > 1 ? result[1] : "{}", type);
+            return new ActionResult<>(outcome, json.readValue(field(result, 1), type));
         } catch (IOException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Redis returned invalid engagement data", e);
         }
     }
 
-    private String[] response(LuaScript script, UUID roomId, UUID userId, String action, Object data) {
-        UUID targetId = data instanceof java.util.Map<?, ?> map && map.get("target") instanceof String id ? UUID.fromString(id) : userId;
+    private ActionResult<Engagement.SeatPass> seatResult(LuaScript script, UUID roomId, UUID userId, UUID targetId,
+                                                          String action, Object data) {
+        List<String> result = execute(script, roomId, userId, targetId, action, data);
+        Outcome outcome = parseOutcome(result);
+        return new ActionResult<>(outcome, outcome == Outcome.SEATED ? seat(result) : null);
+    }
+
+    private Outcome outcome(LuaScript script, UUID roomId, UUID userId, UUID targetId, String action, Object data) {
+        return parseOutcome(execute(script, roomId, userId, targetId, action, data));
+    }
+
+    private List<String> execute(LuaScript script, UUID roomId, UUID userId, UUID targetId,
+                                 String action, Object data) {
+        long now = clock.millis();
         List<?> result = script.execute(connection.sync(), ScriptOutputType.MULTI, keys(roomId, targetId),
-                userId.toString(), Long.toString(clock.millis()), Long.toString(clock.millis() - 30000),
-                action, write(data));
-        return result.stream().map(String.class::cast).toArray(String[]::new);
+                userId.toString(), Long.toString(now), Long.toString(now - 30000), action, write(data));
+        return result.stream().map(String.class::cast).toList();
+    }
+
+    private static Engagement.SeatPass seat(List<String> result) {
+        return new Engagement.SeatPass(longField(result, 1), longField(result, 2));
+    }
+
+    private static long longField(List<String> result, int index) {
+        try {
+            return Long.parseLong(field(result, index));
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("Redis returned malformed engagement data", e);
+        }
+    }
+
+    private static UUID uuidField(List<String> result, int index) {
+        try {
+            return UUID.fromString(field(result, index));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Redis returned malformed engagement data", e);
+        }
+    }
+
+    private static String field(List<String> result, int index) {
+        if (result.size() <= index || result.get(index) == null) {
+            throw new IllegalStateException("Redis returned incomplete engagement data");
+        }
+        return result.get(index);
+    }
+
+    private static Outcome parseOutcome(List<String> result) {
+        try {
+            return Outcome.valueOf(field(result, 0));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Redis returned an unknown engagement outcome", e);
+        }
     }
 
     private static String[] keys(UUID roomId, UUID targetId) {
@@ -192,37 +259,18 @@ public class EngagementRepository extends RedisRepository {
         try {
             return json.writeValueAsString(value);
         } catch (IOException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Could not serialize engagement command", e);
         }
     }
 
-    private static java.util.Map<String, Object> data(Object... entries) {
-        var values = new java.util.LinkedHashMap<String,Object>();
+    private static Map<String, Object> data(Object... entries) {
+        var values = new LinkedHashMap<String, Object>();
         for (int i = 0; i < entries.length; i += 2) values.put((String) entries[i], entries[i + 1]);
         return values;
     }
 
     private static String string(UUID value) {
         return value == null ? null : value.toString();
-    }
-
-    private static RuntimeException problem(String outcome) {
-        return switch (outcome) {
-            case "FORBIDDEN" -> ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
-            case "HOST_ONLY" -> ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
-            case "NOT_IN_ROOM", "ABSENT" ->
-                    ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
-            case "NOT_SEATED" -> ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
-            case "FULL" -> ProblemType.STAGE_FULL.because("All stage seats are taken");
-            case "ON_STAGE" -> ProblemType.ALREADY_ON_STAGE.because("The selected participant is already on stage");
-            case "TOO_FAST" ->
-                    ProblemType.MIC_INVITE_TOO_FAST.because("This listener has already received a mic invite recently");
-            case "ROUND_CHANGED" ->
-                    ProblemType.ACTIVITY_NOT_FOUND.because("The activity has changed or ended");
-            case "NO_INVITE" -> ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");
-            case "ROOM_CLOSED" -> ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
-            default -> ProblemType.INVALID_INPUT.because("The room action could not be completed");
-        };
     }
 
     private static String metaKey(UUID id) { return roomKey(id, "engagement"); }

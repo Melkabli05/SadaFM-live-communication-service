@@ -1,0 +1,56 @@
+package com.sadafm.livecommunication.media.service.impl;
+
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.algorithms.Algorithm;
+import io.livekit.server.WebhookReceiver;
+import org.junit.jupiter.api.Test;
+import org.zalando.problem.ThrowableProblem;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class LiveKitWebhookServiceImplTest {
+    private static final String API_KEY = "webhook-test-key";
+    private static final String API_SECRET = "webhook-test-secret";
+
+    @Test
+    void invalidAuthorizationIsReportedAsUnauthorized() {
+        var service = service();
+
+        ThrowableProblem problem = assertThrows(ThrowableProblem.class,
+                () -> service.handle("{}", "invalid-token"));
+
+        assertEquals(401, problem.getStatus().getStatusCode());
+    }
+
+    @Test
+    void malformedSignedPayloadIsReportedAsBadRequest() throws Exception {
+        String body = "{";
+        var service = service();
+
+        ThrowableProblem problem = assertThrows(ThrowableProblem.class,
+                () -> service.handle(body, authorizationFor(body)));
+
+        assertEquals(400, problem.getStatus().getStatusCode());
+    }
+
+    private static LiveKitWebhookServiceImpl service() {
+        return new LiveKitWebhookServiceImpl(new WebhookReceiver(API_KEY, API_SECRET), null, null);
+    }
+
+    private static String authorizationFor(String body) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8));
+        String hash = Base64.getEncoder().encodeToString(digest);
+        return JWT.create()
+                .withIssuer(API_KEY)
+                .withExpiresAt(Date.from(Instant.now().plusSeconds(60)))
+                .withClaim("sha256", hash)
+                .sign(Algorithm.HMAC256(API_SECRET));
+    }
+}

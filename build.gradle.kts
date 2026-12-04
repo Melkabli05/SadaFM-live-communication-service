@@ -47,6 +47,7 @@ dependencies {
     implementation("io.micronaut.redis:micronaut-redis-lettuce")
 
     implementation("io.micronaut.cache:micronaut-cache-caffeine")
+    implementation("com.auth0:java-jwt:4.6.0")
 
     // The room feed: server-sent events to the hallways, carried between instances by Redis pub/sub
     implementation("io.micronaut.reactor:micronaut-reactor")
@@ -66,7 +67,6 @@ dependencies {
     testImplementation("io.micronaut:micronaut-http-client")
     testImplementation("ch.qos.logback:logback-classic")   // SqlStatementCounter reads Micronaut Data's query log
     testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
-    testImplementation("com.auth0:java-jwt:4.6.0")   // signs webhooks the way LiveKit does
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

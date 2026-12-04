@@ -36,6 +36,12 @@ public class StageRepository extends RedisRepository {
 
     public record InviteKey(UUID roomId, UUID userId) {}
 
+    public enum HandRaiseOutcome { QUEUED, ALREADY_QUEUED, ALREADY_ON_STAGE, MODERATOR }
+
+    public enum InviteOutcome { INVITED, STAGE_FULL, ALREADY_ON_STAGE, ALREADY_PENDING }
+
+    public enum InviteAcceptanceOutcome { EXPIRED, STAGE_FULL, ALREADY_SEATED, SEATED }
+
     private static final Pattern INVITE_KEY_PATTERN = Pattern.compile("^voiceroom:\\{([^}]+)\\}:stage-invite:(.+)$");
 
     private final Clock clock;
@@ -69,12 +75,19 @@ public class StageRepository extends RedisRepository {
         await(redis.zadd(stageKey(roomId), clock.millis(), hostId.toString()), redis.expire(stageKey(roomId), Long.parseLong(ttlSeconds)));
     }
 
-    /** Adds the user to the queue if not already queued. Returns the new 1-based position, 0 if already queued, -1 if already on stage, or -2 if a moderator. */
-    public int raiseHand(UUID roomId, UUID userId) {
+    public HandRaiseOutcome raiseHand(UUID roomId, UUID userId) {
         Long position = raiseHandScript.execute(redis(), ScriptOutputType.INTEGER,
                 new String[]{stageKey(roomId), queueKey(roomId), moderatorsKey(roomId)},
                 userId.toString(), nowMillis(), ttlSeconds);
-        return position.intValue();
+        return switch (Math.toIntExact(position)) {
+            case 0 -> HandRaiseOutcome.ALREADY_QUEUED;
+            case -1 -> HandRaiseOutcome.ALREADY_ON_STAGE;
+            case -2 -> HandRaiseOutcome.MODERATOR;
+            default -> {
+                if (position > 0) yield HandRaiseOutcome.QUEUED;
+                throw new IllegalStateException("Unexpected hand raise outcome: " + position);
+            }
+        };
     }
 
     public boolean removeHandRaise(UUID roomId, UUID userId) {
@@ -110,8 +123,7 @@ public class StageRepository extends RedisRepository {
         return result != 0;
     }
 
-    /** Atomically creates a stage invite. Returns 1 = invited, 0 = stage full, -1 = already on stage, -2 = invite already pending. */
-    public int inviteToStage(UUID roomId, UUID inviterId, UUID targetUserId, int maxSeats) {
+    public InviteOutcome inviteToStage(UUID roomId, UUID inviterId, UUID targetUserId, int maxSeats) {
         long now = clock.millis();
         long expiresAt = now + inviteTtlMillis;
         String inviteMeta = UUID.randomUUID() + "|" + inviterId;
@@ -119,15 +131,26 @@ public class StageRepository extends RedisRepository {
                 new String[]{stageKey(roomId), invitesKey(roomId), inviteKey(roomId, targetUserId)},
                 targetUserId.toString(), Integer.toString(maxSeats), Long.toString(now), Long.toString(expiresAt),
                 inviteTtlSeconds, ttlSeconds, inviteMeta);
-        return result.intValue();
+        return switch (Math.toIntExact(result)) {
+            case 1 -> InviteOutcome.INVITED;
+            case 0 -> InviteOutcome.STAGE_FULL;
+            case -1 -> InviteOutcome.ALREADY_ON_STAGE;
+            case -2 -> InviteOutcome.ALREADY_PENDING;
+            default -> throw new IllegalStateException("Unexpected stage invite outcome: " + result);
+        };
     }
 
-    /** Atomically accepts an invite and takes a stage seat. Returns 2 = seated, 1 = already seated, 0 = stage full, -1 = missing/expired. */
-    public int acceptStageInvite(UUID roomId, UUID userId, int maxSeats) {
+    public InviteAcceptanceOutcome acceptStageInvite(UUID roomId, UUID userId, int maxSeats) {
         Long result = acceptInviteScript.execute(redis(), ScriptOutputType.INTEGER,
                 new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId)},
                 userId.toString(), Integer.toString(maxSeats), nowMillis(), ttlSeconds);
-        return result.intValue();
+        return switch (Math.toIntExact(result)) {
+            case 2 -> InviteAcceptanceOutcome.SEATED;
+            case 1 -> InviteAcceptanceOutcome.ALREADY_SEATED;
+            case 0 -> InviteAcceptanceOutcome.STAGE_FULL;
+            case -1 -> InviteAcceptanceOutcome.EXPIRED;
+            default -> throw new IllegalStateException("Unexpected stage invite acceptance outcome: " + result);
+        };
     }
 
     public boolean cancelInvite(UUID roomId, UUID userId) {
