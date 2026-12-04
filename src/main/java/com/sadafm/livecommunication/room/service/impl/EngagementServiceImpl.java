@@ -59,6 +59,7 @@ class EngagementServiceImpl implements EngagementService {
         var options = request.options() == null ? null : request.options().stream()
                 .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
                 .toList();
+        String answerText = TextSanitizer.cleanSingleLineWithinLimit(request.answerText(), 120);
 
         if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
             throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");
@@ -88,16 +89,23 @@ class EngagementServiceImpl implements EngagementService {
         } else if (request.options() != null || request.answerIndex() != null) {
             throw ProblemType.INVALID_INPUT.because("Answer options are only available for quiz rounds");
         }
+        if (request.type() == Engagement.Mode.WORD_CHALLENGE) {
+            if (prompt == null || answerText == null) {
+                throw ProblemType.INVALID_INPUT.because("A word challenge needs a clue and an answer");
+            }
+        } else if (request.answerText() != null) {
+            throw ProblemType.INVALID_INPUT.because("An answer text is only available for word challenges");
+        }
         if (request.type() == Engagement.Mode.TWO_TRUTHS && request.source() != null) {
             throw ProblemType.INVALID_INPUT.because("External content sources are only available for speaking prompts");
         }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
-                request.speakerUserId(), request.durationSeconds(), statements,
-                request.oddIndex(), options, request.answerIndex(), request.source());
+                request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(),
+                options, request.answerIndex(), answerText, request.source());
         ContentSource source = contentAttribution.from(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
-                safe.answerIndex(), source));
+                safe.answerIndex(), safe.answerText(), source));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }

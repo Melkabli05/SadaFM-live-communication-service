@@ -32,6 +32,9 @@ local function publicActivity(activity)
   elseif visible.type == 'QUIZ_ROUND' then
     if not visible.revealed then visible.answerIndex = nil end
     visible.revealed = nil
+  elseif visible.type == 'WORD_CHALLENGE' then
+    if not visible.revealed then visible.answerText = nil end
+    visible.revealed = nil
   end
   return visible
 end

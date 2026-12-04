@@ -9,6 +9,9 @@ local function publicActivity(value)
   elseif value.type == 'QUIZ_ROUND' then
     if not value.revealed then value.answerIndex = nil end
     value.revealed = nil
+  elseif value.type == 'WORD_CHALLENGE' then
+    if not value.revealed then value.answerText = nil end
+    value.revealed = nil
   end
   return value
 end

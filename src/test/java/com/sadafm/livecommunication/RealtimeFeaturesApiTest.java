@@ -249,7 +249,7 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
 
     @Test
     @SuppressWarnings("unchecked")
-    void quizAnswersStayPrivateUntilTheHostRevealsThem() {
+    void quizAndWordAnswersStayPrivateUntilTheHostRevealsThem() {
         String roomId = createRoom("host", "Quick quiz", 3);
         join(roomId, "host");
         join(roomId, "guest");
@@ -257,6 +257,9 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         var forbiddenStart = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "guest",
                 Map.of("type", "QUIZ_ROUND", "prompt", "Pick one", "options", List.of("A", "B"), "answerIndex", 1)));
         assertEquals(HttpStatus.FORBIDDEN, forbiddenStart.getStatus());
+        var forbiddenWordChallenge = assertThrows(HttpClientResponseException.class, () -> postJson(roomId, "/activity", "guest",
+                Map.of("type", "WORD_CHALLENGE", "prompt", "A clue", "answerText", "secret")));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenWordChallenge.getStatus());
 
         var started = postJson(roomId, "/activity", "host", Map.of(
                 "type", "QUIZ_ROUND", "prompt", "Pick one", "options", List.of("A", "B", "C", "D"),
@@ -282,6 +285,23 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> revealedActivity = (Map<String, Object>) revealUpdate.get("activity");
         assertEquals(3, revealedActivity.get("answerIndex"));
         assertEquals(List.of(0, 0, 0, 1), revealedActivity.get("counts"));
+
+        var wordStarted = postJson(roomId, "/activity", "host", Map.of(
+                "type", "WORD_CHALLENGE", "prompt", "A vehicle that runs on rails.", "answerText", "train"));
+        Map<String, Object> wordUpdate = (Map<String, Object>) wordStarted.body();
+        Map<String, Object> wordActivity = (Map<String, Object>) wordUpdate.get("activity");
+        String wordActivityId = (String) wordActivity.get("id");
+        assertFalse(wordActivity.containsKey("answerText"));
+
+        Map<String, Object> updatedGuestSession = join(roomId, "guest");
+        Map<String, Object> updatedSnapshot = (Map<String, Object>) updatedGuestSession.get("snapshot");
+        Map<String, Object> hiddenWordActivity = (Map<String, Object>) updatedSnapshot.get("activity");
+        assertFalse(hiddenWordActivity.containsKey("answerText"));
+
+        var wordReveal = postJson(roomId, "/activity/reveal", "host", Map.of("id", wordActivityId));
+        Map<String, Object> wordRevealUpdate = (Map<String, Object>) wordReveal.body();
+        Map<String, Object> revealedWordActivity = (Map<String, Object>) wordRevealUpdate.get("activity");
+        assertEquals("train", revealedWordActivity.get("answerText"));
     }
 
     @Test

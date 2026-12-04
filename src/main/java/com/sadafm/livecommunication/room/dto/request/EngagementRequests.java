@@ -18,7 +18,8 @@ public final class EngagementRequests {
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @Nullable @Min(0) @Max(2) Integer oddIndex,
             @Nullable @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
-            @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Valid SourceReference source) {}
+            @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Size(max=120) String answerText,
+            @Nullable @Valid SourceReference source) {}
     @Serdeable public record SourceReference(@NotNull ContentProvider provider,
             @Nullable @Size(max=120) String reference, @Nullable @Size(max=80) String contributor,
             @Nullable @Size(max=40) String license, @Nullable @Pattern(regexp="[a-z]{2,3}") String language) {}
