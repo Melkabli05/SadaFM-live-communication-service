@@ -8,8 +8,8 @@ import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.shared.config.VoiceRoomProperties;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
-import io.lettuce.core.RedisFuture;
 import io.lettuce.core.KeyValue;
+import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.async.RedisAsyncCommands;
@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -61,6 +62,7 @@ public class CommentRepository extends RedisRepository {
     public static final int KEPT = 50;
 
     private final PresenceRepository presence;
+    private final Clock clock;
     private final ObjectMapper json;
     private final LuaScript postScript;
     private final LuaScript reactScript;
@@ -68,10 +70,11 @@ public class CommentRepository extends RedisRepository {
     private final int perWindow;
     private final long windowSeconds;
 
-    public CommentRepository(StatefulRedisConnection<String, String> connection, PresenceRepository presence, ObjectMapper json,
-                             ResourceResolver resources, VoiceRoomProperties properties) {
+    public CommentRepository(StatefulRedisConnection<String, String> connection, PresenceRepository presence, Clock clock,
+                             ObjectMapper json, ResourceResolver resources, VoiceRoomProperties properties) {
         super(connection);
         this.presence = presence;
+        this.clock = clock;
         this.json = json;
         this.postScript = LuaScript.load(resources, "lua/post_comment.lua");
         this.reactScript = LuaScript.load(resources, "lua/react_comment.lua");
@@ -89,11 +92,12 @@ public class CommentRepository extends RedisRepository {
                 new String[]{mutedKey(roomId), rateKey(roomId, userId), commentsKey(roomId), PresenceRepository.key(roomId)},
                 userId.toString(), write(comment), Integer.toString(perWindow), Long.toString(windowSeconds),
                 Integer.toString(KEPT), Long.toString(ttlSeconds), Long.toString(presence.freshnessCutoff().toEpochMilli()));
-        return switch (result.intValue()) {
+        return switch (Math.toIntExact(result)) {
             case -3 -> Posting.NOT_IN_ROOM;
             case -1 -> Posting.MUTED;
             case -2 -> Posting.TOO_FAST;
-            default -> Posting.KEPT;
+            case 1 -> Posting.KEPT;
+            default -> throw new IllegalStateException("Unexpected comment posting outcome: " + result);
         };
     }
 
@@ -106,12 +110,14 @@ public class CommentRepository extends RedisRepository {
                 new String[]{PresenceRepository.key(roomId), mutedKey(roomId), commentsKey(roomId), reactionCountsKey(roomId), reactionsByKey(roomId, userId)},
                 userId.toString(), commentId.toString(), reaction == null ? "" : reaction.name(), Long.toString(ttlSeconds),
                 Long.toString(presence.freshnessCutoff().toEpochMilli()));
-        return switch (((Long) result.get(0)).intValue()) {
+        long outcome = integerField(result, 0);
+        return switch (Math.toIntExact(outcome)) {
             case -3 -> new Reacted(Reacted.Outcome.NOT_IN_ROOM, null);
             case -1 -> new Reacted(Reacted.Outcome.MUTED, null);
             case -4 -> new Reacted(Reacted.Outcome.NO_SUCH_COMMENT, null);
             case 0 -> new Reacted(Reacted.Outcome.UNCHANGED, null);
-            default -> new Reacted(Reacted.Outcome.CHANGED, reactionOf((String) result.get(1)));
+            case 1 -> new Reacted(Reacted.Outcome.CHANGED, reactionOf(stringField(result, 1)));
+            default -> throw new IllegalStateException("Unexpected comment reaction outcome: " + outcome);
         };
     }
 
@@ -249,7 +255,7 @@ public class CommentRepository extends RedisRepository {
             if (maybe.isPresent() && maybe.get().id().equals(commentId)) {
                 RoomComment comment = maybe.get();
                 RoomComment pinned = new RoomComment(comment.id(), comment.authorId(), comment.type(), comment.content(),
-                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), java.time.Instant.now(),
+                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), clock.instant(),
                         comment.tip(), comment.mentions(), comment.width(), comment.height());
                 String newRaw = write(pinned);
                 return connection.sync().lset(commentsKey(roomId), allComments.indexOf(raw), newRaw) != null;
@@ -323,6 +329,20 @@ public class CommentRepository extends RedisRepository {
         } catch (IllegalArgumentException unknown) {
             return null;
         }
+    }
+
+    private static long integerField(List<?> result, int index) {
+        if (result.size() <= index || !(result.get(index) instanceof Long value)) {
+            throw new IllegalStateException("Redis returned incomplete comment reaction data");
+        }
+        return value;
+    }
+
+    private static String stringField(List<?> result, int index) {
+        if (result.size() <= index || !(result.get(index) instanceof String value)) {
+            throw new IllegalStateException("Redis returned incomplete comment reaction data");
+        }
+        return value;
     }
 
     private static String rateKey(UUID roomId, UUID userId) {

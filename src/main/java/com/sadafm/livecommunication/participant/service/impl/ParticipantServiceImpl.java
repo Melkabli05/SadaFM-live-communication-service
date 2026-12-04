@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.participant.service.impl;
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.participant.domain.AudiencePage;
 import com.sadafm.livecommunication.participant.domain.Participant;
+import com.sadafm.livecommunication.participant.dto.ParticipantMapper;
 import com.sadafm.livecommunication.participant.dto.response.ParticipantResponse;
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.participant.dto.response.RoomSnapshotResponse;
@@ -13,16 +14,16 @@ import com.sadafm.livecommunication.presence.domain.PresenceStatus;
 import com.sadafm.livecommunication.presence.event.LeaseExpired;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
+import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
+import com.sadafm.livecommunication.room.dto.RoomMapper;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
-import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.room.service.RoomEvents;
+import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import com.sadafm.livecommunication.stage.service.StageService;
-import com.sadafm.livecommunication.participant.dto.ParticipantMapper;
-import com.sadafm.livecommunication.room.dto.RoomMapper;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.runtime.event.annotation.EventListener;
 import jakarta.inject.Singleton;
@@ -71,7 +72,8 @@ class ParticipantServiceImpl implements ParticipantService {
         boolean isSelfMuted = muteState.selfMuted();
         boolean canPublishAudio = join.onStage() && !isHostMuted;
 
-        String authority = room.isHost(userId) ? "HOST" : (join.moderator() ? "MODERATOR" : "MEMBER");
+        RoomAuthority authority = room.isHost(userId) ? RoomAuthority.HOST
+                : join.moderator() ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
         String position = join.onStage()
                 ? "ON_STAGE"
                 : (stage.isQueued(roomId, userId) ? "QUEUED" : "AUDIENCE");

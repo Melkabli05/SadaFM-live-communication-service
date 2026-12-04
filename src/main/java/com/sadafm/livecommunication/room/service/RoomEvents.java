@@ -5,6 +5,7 @@ import com.sadafm.livecommunication.chat.domain.ReactionBurst;
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.participant.domain.ParticipantProfileUpdate;
 import com.sadafm.livecommunication.presence.domain.PresenceChange;
+import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.RoomRealtimeEvent;
 import com.sadafm.livecommunication.room.domain.RoomSettings;
@@ -60,13 +61,13 @@ public class RoomEvents {
     private final Map<UUID, com.sadafm.livecommunication.room.domain.Engagement.Update> pendingPolls = new ConcurrentHashMap<>();
 
     public static Map<String, String> buildParticipantAttributes(
-            String authority,
+            RoomAuthority authority,
             String position,
             @Nullable String displayName,
             @Nullable String avatarUrl,
             @Nullable Long seatJoinedAtMillis) {
         Map<String, String> attrs = new LinkedHashMap<>();
-        attrs.put("authority", authority);
+        attrs.put("authority", authority.name());
         attrs.put("position", position);
         if (displayName != null && !displayName.isBlank()) {
             attrs.put("displayName", displayName);

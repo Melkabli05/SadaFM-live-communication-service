@@ -1,7 +1,5 @@
 package com.sadafm.livecommunication.room.service.impl;
 
-import com.sadafm.livecommunication.room.integration.PresenceVisibilityClient;
-import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
@@ -10,27 +8,31 @@ import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse
 import com.sadafm.livecommunication.participant.repository.RosterRepository;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
+import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.RoomSettings;
 import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;
+import com.sadafm.livecommunication.room.dto.RoomMapper;
 import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.event.VoiceRoomClosed;
+import com.sadafm.livecommunication.room.integration.PresenceVisibilityClient;
+import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.repository.LiveStatsRepository;
 import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
+import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.config.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
-import com.sadafm.livecommunication.room.dto.RoomMapper;
 import io.micronaut.cache.CacheManager;
 import io.micronaut.cache.annotation.CacheInvalidate;
 import io.micronaut.cache.annotation.Cacheable;
@@ -46,6 +48,7 @@ import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
@@ -88,8 +91,9 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final CacheManager<?> caches;
     private final RoomFeed feed;
     private final RoomEvents events;
-    private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
+    private final EngagementRepository engagement;
     private final RoomNotificationService notifications;
+    private final Clock clock;
 
     @Override
     @CacheInvalidate(value = FEED_CACHE, all = true)
@@ -124,7 +128,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         ParticipantPreview hostPreview = loadProfilePreview(hostId);
         Long seatJoinedAt = stage.seatJoinedAtMillis(saved.id(), hostId).orElse(null);
         Map<String, String> attributes = RoomEvents.buildParticipantAttributes(
-                "HOST",
+                RoomAuthority.HOST,
                 "ON_STAGE",
                 hostPreview != null ? hostPreview.displayName() : null,
                 hostPreview != null ? hostPreview.avatarUrl() : null,
@@ -254,7 +258,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         VoiceRoom saved = rooms.update(room.withHost(toUserId));
         engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
-        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
+        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", RoomAuthority.HOST.name()));
         feed.updated(toResponse(saved));
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
         events.announce(roomId, RoomEventType.HOST_TRANSFERRED, toUserId);
@@ -282,8 +286,9 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         engagement.updateSettings(roomId, saved.hostId(), saved.maxStageSeats());
         boolean clearedRequests = stage.clearStageRequestsForUser(roomId, toUserId);
         gateway.updateParticipantAttributes(roomId, currentHostId,
-                Map.of("authority", stage.isModerator(roomId, currentHostId) ? "MODERATOR" : "MEMBER"));
-        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", "HOST"));
+                Map.of("authority", stage.isModerator(roomId, currentHostId)
+                        ? RoomAuthority.MODERATOR.name() : RoomAuthority.MEMBER.name()));
+        gateway.updateParticipantAttributes(roomId, toUserId, Map.of("authority", RoomAuthority.HOST.name()));
         VoiceRoomResponse updated = toResponse(saved);
         feed.updated(updated);
         events.announceSettings(roomId, new RoomSettings(saved.title(), saved.topic(), saved.maxStageSeats(), saved.hostId()));
@@ -374,13 +379,13 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 if (!outcome.nextHostWasOnStage()) {
                     stage.clearUserMuteStates(roomId, nextHostId);
                 }
-                Long seatJoinedAt = stage.seatJoinedAtMillis(roomId, nextHostId).orElseGet(System::currentTimeMillis);
+                Long seatJoinedAt = stage.seatJoinedAtMillis(roomId, nextHostId).orElseGet(clock::millis);
                 gateway.updateParticipantState(
                         roomId,
                         nextHostId,
                         !outcome.nextHostWasOnStage() ? true : null,
                         Map.of(
-                                "authority", "HOST",
+                                "authority", RoomAuthority.HOST.name(),
                                 "position", "ON_STAGE",
                                 "seatJoinedAt", Long.toString(seatJoinedAt)));
                 if (!abruptExpiry) {
@@ -450,7 +455,8 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
                 ? stage.muteState(room.id(), userId)
                 : new StageRepository.MuteState(false, false);
         boolean canPublish = onStage && !mute.hostMuted();
-        String authority = room.isHost(userId) ? "HOST" : (isModerator ? "MODERATOR" : "MEMBER");
+        RoomAuthority authority = room.isHost(userId) ? RoomAuthority.HOST
+                : isModerator ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
         String position = onStage
                 ? "ON_STAGE"
                 : (stage.isQueued(room.id(), userId) ? "QUEUED" : "AUDIENCE");

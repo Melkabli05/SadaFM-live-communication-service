@@ -2,6 +2,7 @@ package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.repository.EngagementRepository;
@@ -13,13 +14,14 @@ import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.config.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
+import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
+import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer.SeatConfiguration;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import org.zalando.problem.ThrowableProblem;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -28,6 +30,7 @@ import java.util.UUID;
 class EngagementServiceImpl implements EngagementService {
     private final EngagementRepository engagement;
     private final StageRepository stage;
+    private final StageSeatSynchronizer seatSynchronizer;
     private final LiveKitGateway gateway;
     private final RoomEvents events;
     private final Clock clock;
@@ -221,48 +224,12 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     private void finishSeat(UUID roomId, UUID userId, long joinedAt, long softExpiresAt) {
-        try {
-            stage.clearUserMuteStates(roomId, userId);
-            stage.setSelfMuted(roomId, userId, true);
-            String host = engagement.hostId(roomId);
-            String authority = userId.toString().equals(host) ? "HOST"
-                    : stage.isModerator(roomId, userId) ? "MODERATOR" : "MEMBER";
-            var attributes = new LinkedHashMap<String, String>();
-            attributes.put("authority", authority);
-            attributes.put("position", "ON_STAGE");
-            attributes.put("seatJoinedAt", Long.toString(joinedAt));
-            if (softExpiresAt > 0) {
-                attributes.put("seatMode", "MICRO_MIC");
-                attributes.put("softExpiresAt", Long.toString(softExpiresAt));
-            }
-            gateway.updateParticipantState(roomId, userId, true, Map.copyOf(attributes));
-        } catch (RuntimeException failure) {
-            rollbackSeat(roomId, userId, failure);
-            throw failure;
-        }
+        seatSynchronizer.configureSeat(roomId, userId, () -> {
+            RoomAuthority authority = userId.toString().equals(engagement.hostId(roomId)) ? RoomAuthority.HOST
+                    : stage.isModerator(roomId, userId) ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
+            return new SeatConfiguration(authority, joinedAt, softExpiresAt);
+        });
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
-    }
-
-    private void rollbackSeat(UUID roomId, UUID userId, RuntimeException failure) {
-        try {
-            stage.releaseSeatOnly(roomId, userId);
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
-        try {
-            stage.clearUserMuteStates(roomId, userId);
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
-        try {
-            gateway.updateParticipantState(roomId, userId, false, Map.of(
-                    "position", "AUDIENCE",
-                    "seatJoinedAt", "",
-                    "seatMode", "",
-                    "softExpiresAt", ""));
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
     }
 
     private static String visible(String value, int limit) {

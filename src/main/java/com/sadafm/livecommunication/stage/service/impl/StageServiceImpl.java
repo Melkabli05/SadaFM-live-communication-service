@@ -2,16 +2,16 @@ package com.sadafm.livecommunication.stage.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
-import com.sadafm.livecommunication.presence.repository.LeaseRepository;
-import com.sadafm.livecommunication.presence.repository.PresenceRepository;
+import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
-import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.room.service.RoomEvents;
+import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.CommunicationConstants;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.stage.domain.NetworkMode;
+import com.sadafm.livecommunication.stage.dto.StageMapper;
 import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
 import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.event.StageInviteExpired;
@@ -21,14 +21,12 @@ import com.sadafm.livecommunication.stage.repository.StageRepository.HandRaiseOu
 import com.sadafm.livecommunication.stage.repository.StageRepository.InviteAcceptanceOutcome;
 import com.sadafm.livecommunication.stage.repository.StageRepository.InviteOutcome;
 import com.sadafm.livecommunication.stage.service.StageService;
-import com.sadafm.livecommunication.stage.dto.StageMapper;
 import io.micronaut.runtime.event.annotation.EventListener;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.zalando.problem.ThrowableProblem;
 
-import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,24 +40,22 @@ class StageServiceImpl implements StageService {
 
     private final VoiceRoomService rooms;
     private final StageRepository stage;
-    private final LeaseRepository leases;
-    private final PresenceRepository presence;
     private final PrunedTrackRepository prunedTracks;
     private final LiveKitGateway gateway;
     private final StageMapper mapper;
     private final RoomAccessValidator access;
     private final RoomEvents events;
-    private final Clock clock;
+    private final StageSeatCoordinator seats;
 
     @Override
     public RoomSessionResponse claimStageSeat(UUID roomId, UUID userId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireInRoom(roomId, userId);
         access.requireModeratorOrHost(room, userId, "claim a stage seat directly");
-        if (!tryClaimSeatWithReconciliation(room, userId)) {
+        if (!seats.tryClaimOrReconcile(room, userId)) {
             throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
         }
-        configureStageSeat(room, userId);
+        seats.configure(room, userId);
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, null);
         return rooms.sessionFor(room, userId, true, !room.isHost(userId));
     }
@@ -149,10 +145,10 @@ class StageServiceImpl implements StageService {
             throw problem;
         }
         boolean hadRaisedHand = stage.isQueued(roomId, targetUserId);
-        if (!tryClaimSeatWithReconciliation(room, targetUserId)) {
+        if (!seats.tryClaimOrReconcile(room, targetUserId)) {
             throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
         }
-        configureStageSeat(room, targetUserId);
+        seats.configure(room, targetUserId);
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, targetUserId);
         if (hadRaisedHand) {
             events.announceTargeted(roomId, RoomEventType.HAND_RAISE_APPROVED, targetUserId);
@@ -173,7 +169,7 @@ class StageServiceImpl implements StageService {
             throw problem;
         }
         InviteOutcome outcome = stage.inviteToStage(roomId, moderatorId, targetUserId, room.maxStageSeats());
-        if (outcome == InviteOutcome.STAGE_FULL && reconcileGhostSpeakers(room)) {
+        if (outcome == InviteOutcome.STAGE_FULL && seats.reconcileGhostSpeakers(room)) {
             outcome = stage.inviteToStage(roomId, moderatorId, targetUserId, room.maxStageSeats());
         }
         switch (outcome) {
@@ -202,7 +198,7 @@ class StageServiceImpl implements StageService {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireInRoom(roomId, userId);
         if (stage.speakerIds(roomId).size() >= room.maxStageSeats()) {
-            reconcileGhostSpeakers(room);
+            seats.reconcileGhostSpeakers(room);
         }
         InviteAcceptanceOutcome outcome = stage.acceptStageInvite(roomId, userId, room.maxStageSeats());
         return switch (outcome) {
@@ -215,12 +211,12 @@ class StageServiceImpl implements StageService {
                 throw ProblemType.STAGE_FULL.because("All " + room.maxStageSeats() + " stage seats are taken");
             }
             case ALREADY_SEATED -> {
-                syncOnStageParticipant(room, userId);
+                seats.syncParticipant(room, userId);
                 events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
                 yield rooms.sessionFor(room, userId, true, stage.isModerator(roomId, userId));
             }
             case SEATED -> {
-                configureStageSeat(room, userId);
+                seats.configure(room, userId);
                 events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
                 log.info("User {} accepted stage invite in room {}", userId, roomId);
                 yield rooms.sessionFor(room, userId, true, stage.isModerator(roomId, userId));
@@ -305,7 +301,7 @@ class StageServiceImpl implements StageService {
         if (changed) {
             try {
                 gateway.updateParticipantAttributes(roomId, targetUserId,
-                        Map.of("authority", moderator ? "MODERATOR" : "MEMBER"));
+                        Map.of("authority", moderator ? RoomAuthority.MODERATOR.name() : RoomAuthority.MEMBER.name()));
             } catch (RuntimeException e) {
                 if (moderator) {
                     stage.removeModerator(roomId, targetUserId);
@@ -346,91 +342,5 @@ class StageServiceImpl implements StageService {
     public StageResponse getStage(UUID roomId) {
         rooms.getRequiredActiveRoom(roomId);
         return mapper.toResponse(stage.snapshot(roomId));
-    }
-
-    private void syncOnStageParticipant(VoiceRoom room, UUID userId) {
-        UUID roomId = room.id();
-        String authority = room.isHost(userId) ? "HOST" : (stage.isModerator(roomId, userId) ? "MODERATOR" : "MEMBER");
-        long joinedAt = stage.seatJoinedAtMillis(roomId, userId).orElseGet(clock::millis);
-        gateway.updateParticipantState(roomId, userId, true, Map.of(
-                "authority", authority,
-                "position", "ON_STAGE",
-                "seatJoinedAt", Long.toString(joinedAt),
-                "seatMode", "",
-                "softExpiresAt", ""));
-    }
-
-    private void configureStageSeat(VoiceRoom room, UUID userId) {
-        try {
-            stage.clearUserMuteStates(room.id(), userId);
-            stage.setSelfMuted(room.id(), userId, true);
-            syncOnStageParticipant(room, userId);
-        } catch (RuntimeException failure) {
-            rollbackStageSeat(room.id(), userId, failure);
-            throw failure;
-        }
-    }
-
-    private void rollbackStageSeat(UUID roomId, UUID userId, RuntimeException failure) {
-        try {
-            stage.releaseSeatOnly(roomId, userId);
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
-        try {
-            stage.clearUserMuteStates(roomId, userId);
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
-        try {
-            gateway.updateParticipantState(roomId, userId, false, Map.of(
-                    "position", "AUDIENCE",
-                    "seatJoinedAt", "",
-                    "seatMode", "",
-                    "softExpiresAt", ""));
-        } catch (RuntimeException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-        }
-    }
-
-    private boolean tryClaimSeatWithReconciliation(VoiceRoom room, UUID userId) {
-        return stage.tryClaimStageSeat(room.id(), userId, room.maxStageSeats())
-                || (reconcileGhostSpeakers(room) && stage.tryClaimStageSeat(room.id(), userId, room.maxStageSeats()));
-    }
-
-    /**
-     * Lazy self-heal: compares Redis stage seats against LiveKit's live participant list and evicts any non-host speaker
-     * who is absent from LiveKit and holds no active grace lease.
-     */
-    private boolean reconcileGhostSpeakers(VoiceRoom room) {
-        UUID roomId = room.id();
-        List<UUID> speakers = stage.speakerIds(roomId);
-        if (speakers.isEmpty()) {
-            return false;
-        }
-        Set<UUID> liveIds;
-        try {
-            liveIds = gateway.listParticipantIds(roomId);
-        } catch (RuntimeException e) {
-            log.warn("Could not list LiveKit participants for ghost-seat reconciliation in room {}", roomId, e);
-            return false;
-        }
-        Set<UUID> activeLeases = leases.activeSpeakerLeases(roomId, speakers);
-        boolean evicted = false;
-        for (UUID speakerId : speakers) {
-            if (room.isHost(speakerId) || liveIds.contains(speakerId) || activeLeases.contains(speakerId)) {
-                continue;
-            }
-            if (stage.releaseSeatOnly(roomId, speakerId)) {
-                stage.clearUserMuteStates(roomId, speakerId);
-                presence.remove(roomId, speakerId);
-                evicted = true;
-                log.info("Lazy self-heal evicted ghost speaker {} from room {}", speakerId, roomId);
-            }
-        }
-        if (evicted) {
-            events.announceStage(roomId, RoomEventType.STAGE_UPDATED, null);
-        }
-        return evicted;
     }
 }
