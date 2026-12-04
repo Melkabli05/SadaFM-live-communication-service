@@ -309,6 +309,66 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void quizChainsAreStoredInRedisSharedWithTheRoomAndAdvancedByModerators() {
+        String roomId = createRoom("host", "Quiz chain", 3);
+        join(roomId, "host");
+        join(roomId, "guest");
+        Map<String, Object> chain = Map.of(
+                "categoryLabel", "Science & Nature",
+                "items", List.of(Map.of(
+                        "prompt", "Which planet is closest to the Sun?",
+                        "options", List.of("Venus", "Mercury", "Earth"),
+                        "answerIndex", 1)));
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "QUIZ_ROUND",
+                "prompt", "What force keeps planets in orbit?",
+                "options", List.of("Gravity", "Friction", "Magnetism"),
+                "answerIndex", 0,
+                "quizChain", chain));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> startedActivity = (Map<String, Object>) startedUpdate.get("activity");
+        String firstActivityId = (String) startedActivity.get("id");
+        Map<String, Object> firstProgress = (Map<String, Object>) startedActivity.get("quizChain");
+        assertEquals(1, firstProgress.get("currentNumber"));
+        assertEquals(2, firstProgress.get("totalCount"));
+        assertEquals(1, firstProgress.get("remainingCount"));
+        assertEquals("Science & Nature", firstProgress.get("categoryLabel"));
+        assertFalse(firstProgress.containsKey("items"));
+        assertFalse(startedActivity.containsKey("answerIndex"));
+
+        Map<String, Object> guestSession = join(roomId, "guest");
+        Map<String, Object> guestSnapshot = (Map<String, Object>) guestSession.get("snapshot");
+        Map<String, Object> guestActivity = (Map<String, Object>) guestSnapshot.get("activity");
+        Map<String, Object> guestProgress = (Map<String, Object>) guestActivity.get("quizChain");
+        assertEquals(1, guestProgress.get("remainingCount"));
+        assertFalse(guestProgress.containsKey("items"));
+
+        var forbiddenAdvance = assertThrows(HttpClientResponseException.class, () -> postJson(roomId,
+                "/activity/quiz-chain/next", "guest", Map.of("id", firstActivityId)));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenAdvance.getStatus());
+
+        var advanced = postJson(roomId, "/activity/quiz-chain/next", "host", Map.of("id", firstActivityId));
+        Map<String, Object> advancedUpdate = (Map<String, Object>) advanced.body();
+        Map<String, Object> nextActivity = (Map<String, Object>) advancedUpdate.get("activity");
+        Map<String, Object> nextProgress = (Map<String, Object>) nextActivity.get("quizChain");
+        assertEquals("Which planet is closest to the Sun?", nextActivity.get("prompt"));
+        assertEquals(2, nextProgress.get("currentNumber"));
+        assertEquals(2, nextProgress.get("totalCount"));
+        assertEquals(0, nextProgress.get("remainingCount"));
+        assertFalse(nextActivity.containsKey("answerIndex"));
+        assertFalse(nextActivity.containsKey("counts"));
+
+        var stopped = postJson(roomId, "/activity/quiz-chain/stop", "host",
+                Map.of("id", nextActivity.get("id")));
+        Map<String, Object> stoppedUpdate = (Map<String, Object>) stopped.body();
+        Map<String, Object> stoppedActivity = (Map<String, Object>) stoppedUpdate.get("activity");
+        assertEquals("Which planet is closest to the Sun?", stoppedActivity.get("prompt"));
+        assertFalse(stoppedActivity.containsKey("quizChain"));
+    }
+
+    @Test
     void peopleArrivingAndLeavingAreAnnouncedInBatchesNotOneByOne() {
         String roomId = createRoom("host", "Crowd", 3);
         for (int i = 0; i < 6; i++) {

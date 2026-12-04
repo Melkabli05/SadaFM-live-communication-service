@@ -27,6 +27,17 @@ if action == 'start' then
       activity.options = data.options
       redis.call('HSET', votes, 'answer', data.answerIndex)
       redis.call('EXPIRE', votes, ttl)
+      local chain = optional(data.quizChain)
+      if chain then
+        activity.quizChain = {
+          queue=chain.items,
+          currentNumber=1,
+          totalCount=#chain.items + 1,
+          categoryLabel=chain.categoryLabel
+        }
+        local durationSeconds = optional(data.durationSeconds)
+        if durationSeconds then activity.quizChain.durationSeconds = durationSeconds end
+      end
     elseif data.type == 'WORD_CHALLENGE' then
       activity.answerText = data.answerText
     end
@@ -42,6 +53,34 @@ if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND
 if action == 'clear' then
   redis.call('DEL', activityKey, votes)
   return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil})}
+end
+if action == 'quiz-stop' then
+  if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain then return {'ROUND_CHANGED'} end
+  activity.quizChain = nil
+  return save()
+end
+if action == 'quiz-next' then
+  if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain or #activity.quizChain.queue == 0 then
+    return {'ROUND_CHANGED'}
+  end
+  local chain = activity.quizChain
+  local nextQuiz = table.remove(chain.queue, 1)
+  redis.call('DEL', votes)
+  redis.call('HSET', votes, 'answer', nextQuiz.answerIndex)
+  redis.call('EXPIRE', votes, ttl)
+  activity.id = data.nextId
+  activity.authorId = user
+  activity.prompt = nextQuiz.prompt
+  activity.options = nextQuiz.options
+  activity.answerIndex = nil
+  activity.counts = nil
+  activity.revealed = nil
+  activity.startedAt = now
+  activity.endsAt = nil
+  local durationSeconds = optional(chain.durationSeconds)
+  if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
+  chain.currentNumber = chain.currentNumber + 1
+  return save()
 end
 if action == 'next' then
   if activity.type ~= 'FINISH_SENTENCE' then return {'ROUND_CHANGED'} end

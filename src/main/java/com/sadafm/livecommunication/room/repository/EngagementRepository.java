@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.room.repository;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.ScriptOutputType;
@@ -73,7 +74,7 @@ public class EngagementRepository extends RedisRepository {
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
                                                  UUID speakerUserId, Integer durationSeconds, List<String> statements,
                                                  Integer oddIndex, List<String> options, Integer answerIndex,
-                                                 String answerText) {
+                                                 String answerText, EngagementRequests.QuizChain quizChain) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
         data.put("type", type.name());
@@ -85,7 +86,18 @@ public class EngagementRepository extends RedisRepository {
         data.put("options", options);
         data.put("answerIndex", answerIndex);
         data.put("answerText", answerText);
+        data.put("quizChain", quizChain);
         return runJson(activity, roomId, userId, userId, "start", data, Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> advanceQuizChain(UUID roomId, UUID userId, UUID activityId) {
+        return runJson(activity, roomId, userId, userId, "quiz-next", data(
+                "id", activityId.toString(), "nextId", UUID.randomUUID().toString()), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> stopQuizChain(UUID roomId, UUID userId, UUID activityId) {
+        return runJson(activity, roomId, userId, userId, "quiz-stop", data(
+                "id", activityId.toString()), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> activity(UUID roomId, UUID userId, String action, UUID id, UUID speakerUserId) {

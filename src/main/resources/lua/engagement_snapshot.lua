@@ -4,6 +4,14 @@ local poll = meta and cjson.decode(meta) or nil
 local function publicActivity(value)
   if not value then return nil end
   value.source = nil
+  if value.quizChain then
+    value.quizChain = {
+      currentNumber=value.quizChain.currentNumber,
+      totalCount=value.quizChain.totalCount,
+      remainingCount=#value.quizChain.queue,
+      categoryLabel=value.quizChain.categoryLabel
+    }
+  end
   if value.type == 'TWO_TRUTHS' then
     if not value.revealed then value.oddIndex = nil end
     value.revealed = nil

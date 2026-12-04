@@ -88,6 +88,9 @@ class EngagementServiceImpl implements EngagementService {
         } else if (request.options() != null || request.answerIndex() != null) {
             throw ProblemType.INVALID_INPUT.because("Answer options are only available for quiz rounds");
         }
+        if (request.quizChain() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
+            throw ProblemType.INVALID_INPUT.because("Quiz chains are only available for quiz rounds");
+        }
         if (request.type() == Engagement.Mode.WORD_CHALLENGE) {
             if (prompt == null || answerText == null) {
                 throw ProblemType.INVALID_INPUT.because("A word challenge needs a clue and an answer");
@@ -100,11 +103,11 @@ class EngagementServiceImpl implements EngagementService {
         }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(),
-                options, request.answerIndex(), answerText, request.source());
+                options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()), request.source());
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
-                safe.answerIndex(), safe.answerText()));
+                safe.answerIndex(), safe.answerText(), safe.quizChain()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -119,6 +122,22 @@ class EngagementServiceImpl implements EngagementService {
     @Override
     public Engagement.Update nextTurn(UUID roomId, UUID userId, EngagementRequests.Round request) {
         Engagement.Update update = requireValue(engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId()));
+        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update advanceQuizChain(UUID roomId, UUID userId,
+                                               EngagementRequests.QuizChainAction request) {
+        Engagement.Update update = requireValue(engagement.advanceQuizChain(roomId, userId, request.id()));
+        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update stopQuizChain(UUID roomId, UUID userId,
+                                            EngagementRequests.QuizChainAction request) {
+        Engagement.Update update = requireValue(engagement.stopQuizChain(roomId, userId, request.id()));
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -229,6 +248,35 @@ class EngagementServiceImpl implements EngagementService {
     private static <T> T requireValue(ActionResult<T> result) {
         if (result.outcome() != Outcome.OK) throw problem(result.outcome());
         return requirePresent(result.value(), "Redis omitted the engagement result");
+    }
+
+    private static EngagementRequests.QuizChain sanitizeQuizChain(EngagementRequests.QuizChain request) {
+        if (request == null) return null;
+        String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
+        if (categoryLabel == null || request.items() == null || request.items().isEmpty()
+                || request.items().size() > 9) {
+            throw ProblemType.INVALID_INPUT.because("Quiz chain details are invalid");
+        }
+        var items = request.items().stream().map(EngagementServiceImpl::sanitizeQuizItem).toList();
+        return new EngagementRequests.QuizChain(categoryLabel, items);
+    }
+
+    private static EngagementRequests.QuizItem sanitizeQuizItem(EngagementRequests.QuizItem item) {
+        if (item == null || item.options() == null) {
+            throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
+        }
+        String prompt = TextSanitizer.cleanSingleLineWithinLimit(item.prompt(), 200);
+        var options = item.options().stream()
+                .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
+                .toList();
+        if (prompt == null || options.size() < 2 || options.size() > 4
+                || options.stream().anyMatch(Objects::isNull) || item.answerIndex() == null
+                || item.answerIndex() < 0 || item.answerIndex() >= options.size()
+                || options.stream().map(option -> option.strip().toLowerCase(Locale.ROOT))
+                .distinct().count() != options.size()) {
+            throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
+        }
+        return new EngagementRequests.QuizItem(prompt, options, item.answerIndex());
     }
 
     private static <T> T requireOutcome(ActionResult<T> result, Outcome expected) {

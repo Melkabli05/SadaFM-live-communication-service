@@ -10,6 +10,8 @@ public interface EngagementService {
     Engagement.Update start(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Start request);
     Engagement.Update reveal(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
     Engagement.Update nextTurn(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
+    Engagement.Update advanceQuizChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
+    Engagement.Update stopQuizChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update submit(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Statements request);
     void guess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Guess request);
     void clear(@NonNull UUID roomId, @NonNull UUID userId);

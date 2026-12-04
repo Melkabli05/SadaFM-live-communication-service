@@ -27,6 +27,14 @@ local function publicActivity(activity)
   if not activity then return nil end
   local visible = cjson.decode(cjson.encode(activity))
   visible.source = nil
+  if visible.quizChain then
+    visible.quizChain = {
+      currentNumber=visible.quizChain.currentNumber,
+      totalCount=visible.quizChain.totalCount,
+      remainingCount=#visible.quizChain.queue,
+      categoryLabel=visible.quizChain.categoryLabel
+    }
+  end
   if visible.type == 'TWO_TRUTHS' then
     if not visible.revealed then visible.oddIndex = nil end
     visible.revealed = nil

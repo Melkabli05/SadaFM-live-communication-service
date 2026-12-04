@@ -43,6 +43,18 @@ class EngagementController {
         return engagement.nextTurn(roomId, userId, request);
     }
 
+    @Post("/quiz-chain/next")
+    Engagement.Update advanceQuizChain(UUID roomId, @CurrentUser UUID userId,
+                                       @Body @Valid EngagementRequests.QuizChainAction request) {
+        return engagement.advanceQuizChain(roomId, userId, request);
+    }
+
+    @Post("/quiz-chain/stop")
+    Engagement.Update stopQuizChain(UUID roomId, @CurrentUser UUID userId,
+                                    @Body @Valid EngagementRequests.QuizChainAction request) {
+        return engagement.stopQuizChain(roomId, userId, request);
+    }
+
     @Post("/statements")
     Engagement.Update submit(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Statements request) {
         return engagement.submit(roomId, userId, request);
