@@ -1,16 +1,16 @@
 package com.sadafm.livecommunication.room.repository;
 
-import io.micronaut.serde.ObjectMapper;
-
-import java.io.IOException;
 import com.sadafm.livecommunication.room.domain.Engagement;
+import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.core.io.ResourceResolver;
+import io.micronaut.serde.ObjectMapper;
 import jakarta.inject.Singleton;
 
+import java.io.IOException;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -208,17 +208,20 @@ public class EngagementRepository extends RedisRepository {
 
     private static RuntimeException problem(String outcome) {
         return switch (outcome) {
-            case "FORBIDDEN" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
-            case "HOST_ONLY" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
-            case "NOT_IN_ROOM", "ABSENT" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
-            case "NOT_SEATED" -> com.sadafm.livecommunication.shared.config.ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
-            case "FULL" -> com.sadafm.livecommunication.shared.config.ProblemType.STAGE_FULL.because("All stage seats are taken");
-            case "ON_STAGE" -> com.sadafm.livecommunication.shared.config.ProblemType.ALREADY_ON_STAGE.because("The selected participant is already on stage");
-            case "TOO_FAST" -> com.sadafm.livecommunication.shared.config.ProblemType.MIC_INVITE_TOO_FAST.because("This listener has already received a mic invite recently");
-            case "ROUND_CHANGED" -> com.sadafm.livecommunication.shared.config.ProblemType.ACTIVITY_NOT_FOUND.because("The activity has changed or ended");
-            case "NO_INVITE" -> com.sadafm.livecommunication.shared.config.ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");
-            case "ROOM_CLOSED" -> com.sadafm.livecommunication.shared.config.ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
-            default -> com.sadafm.livecommunication.shared.config.ProblemType.INVALID_INPUT.because("The room action could not be completed");
+            case "FORBIDDEN" -> ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
+            case "HOST_ONLY" -> ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
+            case "NOT_IN_ROOM", "ABSENT" ->
+                    ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
+            case "NOT_SEATED" -> ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
+            case "FULL" -> ProblemType.STAGE_FULL.because("All stage seats are taken");
+            case "ON_STAGE" -> ProblemType.ALREADY_ON_STAGE.because("The selected participant is already on stage");
+            case "TOO_FAST" ->
+                    ProblemType.MIC_INVITE_TOO_FAST.because("This listener has already received a mic invite recently");
+            case "ROUND_CHANGED" ->
+                    ProblemType.ACTIVITY_NOT_FOUND.because("The activity has changed or ended");
+            case "NO_INVITE" -> ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");
+            case "ROOM_CLOSED" -> ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
+            default -> ProblemType.INVALID_INPUT.because("The room action could not be completed");
         };
     }
 
