@@ -27,6 +27,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.repository.LiveStatsRepository;
 import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
+import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.RoomFeed;
@@ -93,6 +94,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final RoomFeed feed;
     private final RoomEvents events;
     private final EngagementRepository engagement;
+    private final HotSeatMicrophonePolicy microphonePolicy;
     private final RoomNotificationService notifications;
     private final Clock clock;
 
@@ -455,7 +457,8 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         StageRepository.MuteState mute = onStage
                 ? stage.muteState(room.id(), userId)
                 : new StageRepository.MuteState(false, false);
-        boolean canPublish = onStage && !mute.hostMuted();
+        boolean canPublish = microphonePolicy.canPublish(
+                room.id(), userId, room.hostId(), onStage, mute.hostMuted());
         RoomAuthority authority = room.isHost(userId) ? RoomAuthority.HOST
                 : isModerator ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
         String position = onStage

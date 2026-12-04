@@ -11,6 +11,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository.ActionR
 import com.sadafm.livecommunication.room.repository.EngagementRepository.InviteResponse;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.Outcome;
 import com.sadafm.livecommunication.room.service.EngagementService;
+import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
@@ -33,6 +34,7 @@ import java.util.UUID;
 class EngagementServiceImpl implements EngagementService {
     private final EngagementRepository engagement;
     private final EngagementSourceValidator sourceValidator;
+    private final HotSeatMicrophonePolicy microphonePolicy;
     private final StageRepository stage;
     private final StageSeatSynchronizer seatSynchronizer;
     private final LiveKitGateway gateway;
@@ -108,6 +110,8 @@ class EngagementServiceImpl implements EngagementService {
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
                 safe.answerIndex(), safe.answerText(), safe.quizChain()));
+        microphonePolicy.synchronize(
+                roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -122,6 +126,10 @@ class EngagementServiceImpl implements EngagementService {
     @Override
     public Engagement.Update nextTurn(UUID roomId, UUID userId, EngagementRequests.Round request) {
         Engagement.Update update = requireValue(engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId()));
+        if (update.activity() != null && update.activity().type() == Engagement.Mode.HOT_SEAT) {
+            microphonePolicy.synchronize(
+                    roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
+        }
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -162,6 +170,7 @@ class EngagementServiceImpl implements EngagementService {
     @Override
     public void clear(UUID roomId, UUID userId) {
         Engagement.Update update = requireValue(engagement.activity(roomId, userId, "clear", null, null));
+        microphonePolicy.synchronize(roomId, UUID.fromString(engagement.hostId(roomId)), null);
         events.announceEngagement(roomId, RoomEventType.ACTIVITY_CLEARED, update);
     }
 
@@ -296,6 +305,8 @@ class EngagementServiceImpl implements EngagementService {
     private static ThrowableProblem problem(Outcome outcome) {
         return switch (outcome) {
             case FORBIDDEN -> ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
+            case TURN_LOCKED -> ProblemType.MIC_TURN_LOCKED.because(
+                    "The microphone is locked until your Hot Seat turn.");
             case HOST_ONLY -> ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
             case NOT_IN_ROOM, ABSENT -> ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
             case NOT_SEATED -> ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");

@@ -26,6 +26,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -245,6 +246,48 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
 
         assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "moderator",
                 Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?")).status());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void hotSeatLocksStageMicsToTheHostAndCurrentSpeakerAndAllowsEarlyHandoff() {
+        String roomId = createRoom("host", "Hot Seat mic lock", 4);
+        join(roomId, "host");
+        seatSpeaker(roomId, "alice");
+        seatSpeaker(roomId, "bob");
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "HOT_SEAT",
+                "prompt", "Coffee or tea?",
+                "speakerUserId", id("alice").toString()));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> activity = (Map<String, Object>) startedUpdate.get("activity");
+        String activityId = (String) activity.get("id");
+
+        assertEquals(true, join(roomId, "host").get("canPublishAudio"));
+        assertEquals(true, join(roomId, "alice").get("canPublishAudio"));
+        assertEquals(false, join(roomId, "bob").get("canPublishAudio"));
+        assertTrue(gateway.permissionChanges.contains(new PermissionChange(
+                uuid(roomId), id("bob"), false)));
+        assertTrue(gateway.mutes.contains(new Removal(uuid(roomId), id("bob"))));
+        assertProblem(HttpStatus.FORBIDDEN, "mic-turn-locked",
+                () -> postJson(roomId, "/stage/self-mute", "bob", Map.of("muted", false)));
+        assertProblem(HttpStatus.FORBIDDEN, "mic-turn-locked",
+                () -> postJson(roomId, "/activity/next-turn", "bob", Map.of("id", activityId)));
+
+        var advanced = postJson(roomId, "/activity/next-turn", "alice", Map.of("id", activityId));
+        Map<String, Object> advancedUpdate = (Map<String, Object>) advanced.body();
+        Map<String, Object> nextActivity = (Map<String, Object>) advancedUpdate.get("activity");
+        String nextSpeakerId = (String) nextActivity.get("speakerUserId");
+        assertNotEquals(id("alice").toString(), nextSpeakerId);
+        assertEquals(false, join(roomId, "alice").get("canPublishAudio"));
+        assertEquals(true, join(roomId, "host").get("canPublishAudio"));
+        boolean bobHasTurn = nextSpeakerId.equals(id("bob").toString());
+        assertEquals(bobHasTurn, join(roomId, "bob").get("canPublishAudio"));
+
+        assertEquals(HttpStatus.NO_CONTENT, delete(roomId, "/activity", "host").status());
+        assertEquals(true, join(roomId, "alice").get("canPublishAudio"));
+        assertEquals(true, join(roomId, "bob").get("canPublishAudio"));
     }
 
     @Test

@@ -6,6 +6,8 @@ import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
+import com.sadafm.livecommunication.room.repository.EngagementRepository;
+import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
@@ -27,10 +29,12 @@ import java.util.function.Supplier;
 class StageSeatCoordinator implements StageSeatSynchronizer {
 
     private final StageRepository stage;
+    private final EngagementRepository engagement;
     private final LeaseRepository leases;
     private final PresenceRepository presence;
     private final LiveKitGateway gateway;
     private final RoomEvents events;
+    private final HotSeatMicrophonePolicy microphonePolicy;
     private final Clock clock;
 
     boolean tryClaimOrReconcile(VoiceRoom room, UUID userId) {
@@ -50,7 +54,10 @@ class StageSeatCoordinator implements StageSeatSynchronizer {
             stage.clearUserMuteStates(roomId, userId);
             stage.setSelfMuted(roomId, userId, true);
             SeatConfiguration seat = configuration.get();
-            updateParticipant(roomId, userId, seat.authority(), seat.joinedAt(), seat.softExpiresAt());
+            UUID hostId = UUID.fromString(engagement.hostId(roomId));
+            boolean canPublish = microphonePolicy.canPublish(roomId, userId, hostId, true, false);
+            updateParticipant(
+                    roomId, userId, seat.authority(), seat.joinedAt(), seat.softExpiresAt(), canPublish);
         } catch (RuntimeException failure) {
             rollback(roomId, userId, failure);
             throw failure;
@@ -92,7 +99,10 @@ class StageSeatCoordinator implements StageSeatSynchronizer {
     void syncParticipant(VoiceRoom room, UUID userId) {
         UUID roomId = room.id();
         long joinedAt = stage.seatJoinedAtMillis(roomId, userId).orElseGet(clock::millis);
-        updateParticipant(roomId, userId, authority(room, userId), joinedAt, 0);
+        boolean hostMuted = stage.muteState(roomId, userId).hostMuted();
+        boolean canPublish = microphonePolicy.canPublish(
+                roomId, userId, room.hostId(), true, hostMuted);
+        updateParticipant(roomId, userId, authority(room, userId), joinedAt, 0, canPublish);
     }
 
     private RoomAuthority authority(VoiceRoom room, UUID userId) {
@@ -100,8 +110,14 @@ class StageSeatCoordinator implements StageSeatSynchronizer {
                 : stage.isModerator(room.id(), userId) ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
     }
 
-    private void updateParticipant(UUID roomId, UUID userId, RoomAuthority authority, long joinedAt, long softExpiresAt) {
-        gateway.updateParticipantState(roomId, userId, true, Map.of(
+    private void updateParticipant(
+            UUID roomId,
+            UUID userId,
+            RoomAuthority authority,
+            long joinedAt,
+            long softExpiresAt,
+            boolean canPublish) {
+        gateway.updateParticipantState(roomId, userId, canPublish, Map.of(
                 "authority", authority.name(),
                 "position", "ON_STAGE",
                 "seatJoinedAt", Long.toString(joinedAt),

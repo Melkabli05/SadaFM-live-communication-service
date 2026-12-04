@@ -21,7 +21,7 @@ import java.util.UUID;
 @Singleton
 public class EngagementRepository extends RedisRepository {
     public enum Outcome {
-        OK, VOTED, DECLINED, SEATED, FORBIDDEN, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
+        OK, VOTED, DECLINED, SEATED, FORBIDDEN, TURN_LOCKED, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
         ON_STAGE, TOO_FAST, ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE
     }
 

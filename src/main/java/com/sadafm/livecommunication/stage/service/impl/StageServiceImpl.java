@@ -5,6 +5,7 @@ import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse
 import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
+import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
@@ -45,6 +46,7 @@ class StageServiceImpl implements StageService {
     private final StageMapper mapper;
     private final RoomAccessValidator access;
     private final RoomEvents events;
+    private final HotSeatMicrophonePolicy microphonePolicy;
     private final StageSeatCoordinator seats;
 
     @Override
@@ -265,7 +267,9 @@ class StageServiceImpl implements StageService {
         access.requireCanModerateTarget(room, moderatorId, targetUserId, "unmute speakers");
         stage.unmuteByHost(roomId, targetUserId);
         try {
-            gateway.setPublishPermission(roomId, targetUserId, true);
+            boolean canPublish = microphonePolicy.canPublish(
+                    roomId, targetUserId, room.hostId(), true, false);
+            gateway.setPublishPermission(roomId, targetUserId, canPublish);
         } catch (RuntimeException e) {
             stage.muteByHost(roomId, targetUserId);
             throw e;
@@ -316,9 +320,12 @@ class StageServiceImpl implements StageService {
 
     @Override
     public void setSelfMuted(UUID roomId, UUID userId, boolean muted) {
-        rooms.getRequiredActiveRoom(roomId);
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         if (!stage.isOnStage(roomId, userId)) {
             throw ProblemType.NOT_IN_ROOM.because("Only seated speakers can update microphone mute state.");
+        }
+        if (!muted && !microphonePolicy.isTurnAllowed(roomId, userId, room.hostId())) {
+            throw ProblemType.MIC_TURN_LOCKED.because("The microphone is locked until your Hot Seat turn.");
         }
         stage.setSelfMuted(roomId, userId, muted);
     }

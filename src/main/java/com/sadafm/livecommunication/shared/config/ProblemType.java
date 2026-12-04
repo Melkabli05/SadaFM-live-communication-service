@@ -24,6 +24,7 @@ public enum ProblemType {
     STAGE_FULL(HttpStatus.CONFLICT, "Stage is full"),
     MIC_INVITE_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "Mic invite sent too recently"),
     MIC_INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Mic invitation not found or expired"),
+    MIC_TURN_LOCKED(HttpStatus.FORBIDDEN, "Mic locked until your turn"),
     ACTIVITY_NOT_FOUND(HttpStatus.CONFLICT, "Room activity has changed"),
     ALREADY_ON_STAGE(HttpStatus.CONFLICT, "Already on stage"),
     STAGE_INVITE_ALREADY_PENDING(HttpStatus.CONFLICT, "Stage invitation already pending"),

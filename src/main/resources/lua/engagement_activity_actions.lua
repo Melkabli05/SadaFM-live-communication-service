@@ -13,6 +13,9 @@ if action == 'start' then
   if optional(data.durationSeconds) and user ~= host then return {'HOST_ONLY'} end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
+  if data.type == 'HOT_SEAT' and not speaker then
+    speaker = seated(user) and user or host
+  end
   redis.call('DEL', votes)
   activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
   if data.type == 'TWO_TRUTHS' then
@@ -43,11 +46,17 @@ if action == 'start' then
     end
     local durationSeconds = optional(data.durationSeconds)
     if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
-    if data.type == 'FINISH_SENTENCE' then activity.turn = 1 end
+    if data.type == 'FINISH_SENTENCE' or data.type == 'HOT_SEAT' then activity.turn = 1 end
   end
   return save()
 end
-if action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then return {'FORBIDDEN'} end
+if action == 'next' and activity and activity.type == 'HOT_SEAT' then
+  local currentSpeaker = optional(activity.speakerUserId) or optional(activity.authorId) or host
+  if not moderator and currentSpeaker ~= user then return {'TURN_LOCKED'} end
+  if optional(data.speakerUserId) and not moderator then return {'FORBIDDEN'} end
+elseif action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then
+  return {'FORBIDDEN'}
+end
 if not activity and action ~= 'clear' then return {'ROUND_CHANGED'} end
 if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND_CHANGED'} end
 if action == 'clear' then
@@ -83,17 +92,23 @@ if action == 'quiz-next' then
   return save()
 end
 if action == 'next' then
-  if activity.type ~= 'FINISH_SENTENCE' then return {'ROUND_CHANGED'} end
+  if activity.type ~= 'FINISH_SENTENCE' and activity.type ~= 'HOT_SEAT' then return {'ROUND_CHANGED'} end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   if not speaker then
     local speakers = redis.call('ZRANGE', KEYS[4], 0, -1)
     if #speakers == 0 then return {'NOT_SEATED'} end
-    local rank = activity.speakerUserId and redis.call('ZRANK', KEYS[4], activity.speakerUserId)
+    local current = optional(activity.speakerUserId) or optional(activity.authorId)
+    local rank = current and redis.call('ZRANK', KEYS[4], current)
     speaker = speakers[((rank or -1) + 1) % #speakers + 1]
   end
-  activity.turn = activity.turn + 1
+  activity.turn = (activity.turn or 0) + 1
   activity.speakerUserId = speaker
+  if activity.type == 'HOT_SEAT' and activity.endsAt then
+    local duration = activity.endsAt - activity.startedAt
+    activity.endsAt = now + duration
+  end
+  activity.startedAt = now
   return save()
 end
 local guessable = activity.type == 'TWO_TRUTHS' or activity.type == 'QUIZ_ROUND'

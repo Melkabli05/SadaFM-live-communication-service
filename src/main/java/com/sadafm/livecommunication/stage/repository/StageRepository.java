@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,6 +36,12 @@ import java.util.regex.Pattern;
 public class StageRepository extends RedisRepository {
 
     public record InviteKey(UUID roomId, UUID userId) {}
+    public record MicrophoneState(List<UUID> speakers, Set<UUID> hostMuted) {
+        public MicrophoneState {
+            speakers = List.copyOf(speakers);
+            hostMuted = Set.copyOf(hostMuted);
+        }
+    }
 
     public enum HandRaiseOutcome { QUEUED, ALREADY_QUEUED, ALREADY_ON_STAGE, MODERATOR }
 
@@ -100,6 +107,16 @@ public class StageRepository extends RedisRepository {
 
     public List<UUID> speakerIds(UUID roomId) {
         return redis().zrange(stageKey(roomId), 0, -1).stream().map(UUID::fromString).toList();
+    }
+
+    public MicrophoneState microphoneState(UUID roomId) {
+        RedisAsyncCommands<String, String> async = connection.async();
+        RedisFuture<List<String>> speakers = async.zrange(stageKey(roomId), 0, -1);
+        RedisFuture<Set<String>> muted = async.smembers(micMuteKey(roomId));
+        await(speakers, muted);
+        return new MicrophoneState(
+                speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList(),
+                muted.toCompletableFuture().join().stream().map(UUID::fromString).collect(Collectors.toSet()));
     }
 
     public List<UUID> handQueueIds(UUID roomId) {

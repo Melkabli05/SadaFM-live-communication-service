@@ -19,6 +19,7 @@ import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.RoomMapper;
+import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
@@ -56,6 +57,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final RoomAccessValidator access;
     private final RoomEvents events;
     private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
+    private final HotSeatMicrophonePolicy microphonePolicy;
 
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
@@ -71,7 +73,8 @@ class ParticipantServiceImpl implements ParticipantService {
                 : new StageRepository.MuteState(false, false);
         boolean isHostMuted = muteState.hostMuted();
         boolean isSelfMuted = muteState.selfMuted();
-        boolean canPublishAudio = join.onStage() && !isHostMuted;
+        boolean canPublishAudio = microphonePolicy.canPublish(
+                roomId, userId, room.hostId(), join.onStage(), isHostMuted);
 
         RoomAuthority authority = room.isHost(userId) ? RoomAuthority.HOST
                 : join.moderator() ? RoomAuthority.MODERATOR : RoomAuthority.MEMBER;
