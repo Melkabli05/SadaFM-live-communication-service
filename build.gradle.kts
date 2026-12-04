@@ -47,7 +47,7 @@ dependencies {
     implementation("io.micronaut.redis:micronaut-redis-lettuce")
 
     implementation("io.micronaut.cache:micronaut-cache-caffeine")
-    implementation("com.auth0:java-jwt:4.6.0")
+    implementation("com.auth0:java-jwt:4.6.2")
 
     // The room feed: server-sent events to the hallways, carried between instances by Redis pub/sub
     implementation("io.micronaut.reactor:micronaut-reactor")
