@@ -108,9 +108,11 @@ local function publicActivity(activity)
   visible.source = nil
   if visible.type == 'FINISH_SENTENCE' then
     visible.storySummary = storySummary(visible)
+    visible.storyLineSubmitted = visible.storyLineTurn == (visible.turn or 0)
     visible.storyContributors = nil
     visible.storyLineCount = nil
     visible.storyTotalPoints = nil
+    visible.storyLineTurn = nil
   end
   if visible.quizChain then
     visible.quizChain = {

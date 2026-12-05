@@ -83,6 +83,12 @@ class EngagementController {
         return engagement.revealWordHint(roomId, userId, request.id());
     }
 
+    @Post("/story-line")
+    Engagement.Update recordStoryLine(UUID roomId, @CurrentUser UUID userId,
+                                      @Body @Valid EngagementRequests.StoryLine request) {
+        return engagement.recordStoryLine(roomId, userId, request.text());
+    }
+
     @Delete
     @Status(HttpStatus.NO_CONTENT)
     void clear(UUID roomId, @CurrentUser UUID userId) {

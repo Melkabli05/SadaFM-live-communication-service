@@ -176,14 +176,13 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     @Override
-    public boolean recordStoryLine(UUID roomId, UUID userId, String text) {
+    public Engagement.Update recordStoryLine(UUID roomId, UUID userId, String text) {
         String cleaned = TextSanitizer.cleanSingleLineWithinLimit(text, 300);
-        if (cleaned == null) return false;
+        if (cleaned == null) throw ProblemType.INVALID_INPUT.because("A story line cannot be empty");
         ActionResult<Engagement.Update> result = engagement.recordStoryLine(roomId, userId, cleaned, userId.toString());
-        if (result.outcome() == Outcome.ROUND_CHANGED || result.outcome() == Outcome.TURN_LOCKED) return false;
         Engagement.Update update = requireValue(result);
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
-        return true;
+        return update;
     }
 
     @Override

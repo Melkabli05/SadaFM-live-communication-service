@@ -27,9 +27,11 @@ local function publicActivity(value)
       goalReached=lineCount >= targetBeats, contributorCount=#contributors,
       totalPoints=value.storyTotalPoints or 0, contributors=contributors
     }
+    value.storyLineSubmitted = value.storyLineTurn == (value.turn or 0)
     value.storyContributors = nil
     value.storyLineCount = nil
     value.storyTotalPoints = nil
+    value.storyLineTurn = nil
   end
   if value.quizChain then
     value.quizChain = {

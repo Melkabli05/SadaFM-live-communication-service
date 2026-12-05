@@ -32,6 +32,9 @@ if action == 'start' then
   closeWordRound()
   if data.type == 'HOT_SEAT' and not speaker then
     speaker = seated(user) and user or host
+  elseif data.type == 'FINISH_SENTENCE' and not speaker then
+    if not seated(user) then speaker = redis.call('ZRANGE', KEYS[4], 0, 0)[1] end
+    if not speaker then return {'NOT_SEATED'} end
   end
   redis.call('DEL', votes)
   activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
@@ -373,6 +376,7 @@ if guessable then
     table.insert(outcomes, {
       userId=activity.authorId, activityId=activity.id, type=activity.type, role='AUTHOR',
       correct=fooled > 0, bluffWin=fooled > 0, points=authorPoints, totalPoints=author.points,
+      basePoints=authorPoints, streakBonus=0,
       streak=0, bestStreak=0, totalVotes=totalVotes, correctCount=correctVotes,
       wrongCount=fooled, accuracyPercent=accuracy
     })
@@ -389,13 +393,16 @@ if guessable then
       local elapsed = pickedAt and math.max(0.5, (pickedAt - activity.startedAt) / 1000) or nil
       local stats = player(userId)
       local points = 0
+      local basePoints = 0
+      local streakBonus = 0
       local streak = stats.quizStreak
       local bestStreak = stats.quizBestStreak
       if activity.type == 'QUIZ_ROUND' then
         if correct then
           local speedBonus = elapsed and math.max(0, math.min(40, math.floor(40 - elapsed * 2.5 + 0.5))) or 15
-          local streakBonus = math.min(30, stats.quizStreak * 10)
-          points = 60 + speedBonus + streakBonus
+          basePoints = 60 + speedBonus
+          streakBonus = math.min(30, stats.quizStreak * 10)
+          points = basePoints + streakBonus
           stats.quizStreak = stats.quizStreak + 1
           stats.quizBestStreak = math.max(stats.quizBestStreak, stats.quizStreak)
           stats.quizCorrectCount = stats.quizCorrectCount + 1
@@ -414,6 +421,7 @@ if guessable then
         else
           stats.truthsStreak = 0
         end
+        basePoints = points
         stats.truthsPoints = stats.truthsPoints + points
         streak = stats.truthsStreak
         bestStreak = stats.truthsStreak
@@ -423,6 +431,7 @@ if guessable then
       table.insert(outcomes, {
         userId=userId, activityId=activity.id, type=activity.type, role='GUESSER',
         correct=correct, bluffWin=false, points=points, totalPoints=stats.points, streak=streak,
+        basePoints=basePoints, streakBonus=streakBonus,
         bestStreak=bestStreak, totalVotes=totalVotes, correctCount=correctVotes,
         wrongCount=fooled, accuracyPercent=accuracy, elapsedSeconds=elapsed
       })

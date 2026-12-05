@@ -30,14 +30,16 @@ public final class Engagement {
                            @Nullable Integer revealedLettersCount, @Nullable Boolean canRevealWordHint,
                            @Nullable RoundSummary roundSummary,
                            @Nullable StorySummary storySummary,
-                           @Nullable WordChainProgress wordChain) {}
+                           @Nullable WordChainProgress wordChain,
+                           @Nullable Boolean storyLineSubmitted) {}
 
     @Serdeable
     public record WordChainProgress(int currentNumber, int totalCount, int remainingCount, String categoryLabel) {}
 
     @Serdeable
     public record PlayerOutcome(UUID userId, UUID activityId, Mode type, String role, boolean correct,
-                                boolean bluffWin, int points, int totalPoints, int streak, int bestStreak,
+                                boolean bluffWin, int points, int totalPoints, int basePoints, int streakBonus,
+                                int streak, int bestStreak,
                                 int totalVotes, int correctCount, int wrongCount, int accuracyPercent,
                                 @Nullable Integer rank, @Nullable Double elapsedSeconds) {}
 

@@ -36,6 +36,7 @@ public final class EngagementRequests {
             @Nullable @Size(max=40) String license, @Nullable @Pattern(regexp="[a-z]{2,3}") String language) {}
     @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}
     @Serdeable public record QuizChainAction(@NotNull UUID id) {}
+    @Serdeable public record StoryLine(@NotBlank @Size(max=300) String text) {}
     @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @NotNull @Min(0) @Max(2) Integer oddIndex) {}
     @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(3) Integer choice) {}
