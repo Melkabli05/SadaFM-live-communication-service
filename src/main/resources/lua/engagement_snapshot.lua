@@ -80,11 +80,23 @@ table.sort(players, function(left, right)
   if left.points == right.points then return left.userId < right.userId end
   return left.points > right.points
 end)
+local leaderboard = {}
+local scoredPlayers = 0
+local rank = 0
+local previousPoints = nil
+for _, value in ipairs(players) do
+  if value.points > 0 then
+    scoredPlayers = scoredPlayers + 1
+    if previousPoints ~= value.points then rank = scoredPlayers end
+    table.insert(leaderboard, {userId=value.userId, rank=rank, points=value.points})
+    previousPoints = value.points
+  end
+end
 return cjson.encode({
   revision=tonumber(redis.call('HGET', KEYS[1], 'revision') or 0), serverNow=tonumber(ARGV[2]),
   activity=activity and publicActivity(cjson.decode(activity)) or nil, poll=poll,
   myGuess=tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or ''),
   myPollVote=redis.call('HGET', KEYS[4], 'v:' .. ARGV[1]) or nil,
   microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1',
-  gamification={players=players}
+  gamification={players=players, leaderboard=leaderboard}
 })

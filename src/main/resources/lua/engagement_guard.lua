@@ -58,7 +58,19 @@ local function roomGamification()
     if left.points == right.points then return left.userId < right.userId end
     return left.points > right.points
   end)
-  return {players=players}
+  local leaderboard = {}
+  local scoredPlayers = 0
+  local rank = 0
+  local previousPoints = nil
+  for _, value in ipairs(players) do
+    if value.points > 0 then
+      scoredPlayers = scoredPlayers + 1
+      if previousPoints ~= value.points then rank = scoredPlayers end
+      table.insert(leaderboard, {userId=value.userId, rank=rank, points=value.points})
+      previousPoints = value.points
+    end
+  end
+  return {players=players, leaderboard=leaderboard}
 end
 
 local function pendingProgressEvents()

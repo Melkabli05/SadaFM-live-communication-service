@@ -70,7 +70,14 @@ public final class Engagement {
                               int wordStreak, int wordBestStreak, @Nullable Double wordFastestSolveSec) {}
 
     @Serdeable
-    public record Gamification(List<PlayerStats> players) {}
+    public record LeaderboardEntry(UUID userId, int rank, int points) {}
+
+    @Serdeable
+    public record Gamification(List<PlayerStats> players, List<LeaderboardEntry> leaderboard) {
+        public Gamification(List<PlayerStats> players) {
+            this(players, List.of());
+        }
+    }
 
     @Serdeable
     public record ProgressEvent(String eventId, UUID userId, UUID activityId, String kind, boolean correct,
