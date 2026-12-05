@@ -3,13 +3,48 @@ local meta = redis.call('HGET', KEYS[4], 'meta')
 local poll = meta and cjson.decode(meta) or nil
 local function publicActivity(value)
   if not value then return nil end
+  local revealed = value.revealed
   value.source = nil
+  if value.type == 'FINISH_SENTENCE' then
+    local contributors = {}
+    for userId, tally in pairs(value.storyContributors or {}) do
+      table.insert(contributors, {
+        userId=userId, lineCount=tally.lineCount, twistCount=tally.twistCount, points=tally.points
+      })
+    end
+    table.sort(contributors, function(left, right)
+      if left.points == right.points then
+        if left.lineCount == right.lineCount then return left.userId < right.userId end
+        return left.lineCount > right.lineCount
+      end
+      return left.points > right.points
+    end)
+    local lineCount = value.storyLineCount or 0
+    local targetBeats = 5
+    value.storySummary = {
+      lineCount=lineCount, targetBeats=targetBeats,
+      progressPercent=math.min(100, math.floor(lineCount * 100 / targetBeats + 0.5)),
+      goalReached=lineCount >= targetBeats, contributorCount=#contributors,
+      totalPoints=value.storyTotalPoints or 0, contributors=contributors
+    }
+    value.storyContributors = nil
+    value.storyLineCount = nil
+    value.storyTotalPoints = nil
+  end
   if value.quizChain then
     value.quizChain = {
       currentNumber=value.quizChain.currentNumber,
       totalCount=value.quizChain.totalCount,
       remainingCount=#value.quizChain.queue,
       categoryLabel=value.quizChain.categoryLabel
+    }
+  end
+  if value.wordChain then
+    value.wordChain = {
+      currentNumber=value.wordChain.currentNumber,
+      totalCount=value.wordChain.totalCount,
+      remainingCount=#value.wordChain.queue,
+      categoryLabel=value.wordChain.categoryLabel
     }
   end
   if value.type == 'TWO_TRUTHS' then
@@ -20,18 +55,34 @@ local function publicActivity(value)
     value.revealed = nil
   elseif value.type == 'WORD_CHALLENGE' then
     if not value.revealed then value.answerText = nil end
-    value.revealed = nil
+    value.answerNormalized = nil
+    value.wordHintMasks = nil
   end
+  if not revealed then value.outcomes = nil end
+  value.revealed = nil
   return value
 end
 if poll then
   poll.countA = tonumber(redis.call('HGET', KEYS[4], 'countA'))
   poll.countB = tonumber(redis.call('HGET', KEYS[4], 'countB'))
 end
+local storedGamification = redis.call('HGETALL', KEYS[5])
+local players = {}
+for index = 1, #storedGamification, 2 do
+  local value = cjson.decode(storedGamification[index + 1])
+  value.wordStreak = value.wordStreak or 0
+  value.wordBestStreak = value.wordBestStreak or 0
+  table.insert(players, value)
+end
+table.sort(players, function(left, right)
+  if left.points == right.points then return left.userId < right.userId end
+  return left.points > right.points
+end)
 return cjson.encode({
   revision=tonumber(redis.call('HGET', KEYS[1], 'revision') or 0), serverNow=tonumber(ARGV[2]),
   activity=activity and publicActivity(cjson.decode(activity)) or nil, poll=poll,
   myGuess=tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or ''),
   myPollVote=redis.call('HGET', KEYS[4], 'v:' .. ARGV[1]) or nil,
-  microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1'
+  microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1',
+  gamification={players=players}
 })

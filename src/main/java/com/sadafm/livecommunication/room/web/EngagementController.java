@@ -55,15 +55,32 @@ class EngagementController {
         return engagement.stopQuizChain(roomId, userId, request);
     }
 
+    @Post("/word-chain/next")
+    Engagement.Update advanceWordChain(UUID roomId, @CurrentUser UUID userId,
+                                       @Body @Valid EngagementRequests.QuizChainAction request) {
+        return engagement.advanceWordChain(roomId, userId, request);
+    }
+
+    @Post("/word-chain/stop")
+    Engagement.Update stopWordChain(UUID roomId, @CurrentUser UUID userId,
+                                    @Body @Valid EngagementRequests.QuizChainAction request) {
+        return engagement.stopWordChain(roomId, userId, request);
+    }
+
     @Post("/statements")
     Engagement.Update submit(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Statements request) {
         return engagement.submit(roomId, userId, request);
     }
 
     @Post("/guess")
-    @Status(HttpStatus.NO_CONTENT)
-    void guess(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Guess request) {
-        engagement.guess(roomId, userId, request);
+    Engagement.Update guess(UUID roomId, @CurrentUser UUID userId, @Body @Valid EngagementRequests.Guess request) {
+        return engagement.guess(roomId, userId, request);
+    }
+
+    @Post("/word-hint")
+    Engagement.Update revealWordHint(UUID roomId, @CurrentUser UUID userId,
+                                     @Body @Valid EngagementRequests.QuizChainAction request) {
+        return engagement.revealWordHint(roomId, userId, request.id());
     }
 
     @Delete

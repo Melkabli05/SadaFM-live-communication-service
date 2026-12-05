@@ -31,13 +31,13 @@ if action == 'respond' then
   end
 elseif action == 'join' and redis.call('HGET', KEYS[1], 'microMic') ~= '1' then return {'FORBIDDEN'}
 elseif action == 'invite' then
-  if pending then return {'TOO_FAST'} end
+  if pending then return {'MIC_INVITE_TOO_FAST'} end
 end
 if seated(target) then return {'ON_STAGE'} end
 if redis.call('ZCARD', KEYS[4]) >= maxSeats then return {'FULL'} end
 if action == 'invite' then
   local claimed = redis.call('SET', cooldownKey, '1', 'NX', 'EX', 60)
-  if not claimed then return {'TOO_FAST'} end
+  if not claimed then return {'MIC_INVITE_TOO_FAST'} end
   local invite = {id=data.id, inviterId=user, expiresAt=now+60000, note=optional(data.note)}
   redis.call('SET', passKey, cjson.encode(invite), 'EX', 60)
   redis.call('ZADD', KEYS[9], now+60000, target)

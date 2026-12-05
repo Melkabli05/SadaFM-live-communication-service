@@ -20,12 +20,17 @@ public final class EngagementRequests {
             @Nullable @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
             @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Size(max=120) String answerText,
             @Nullable @Valid QuizChain quizChain,
+            @Nullable @Valid WordChain wordChain,
             @Nullable @Valid SourceReference source) {}
     @Serdeable public record QuizChain(@NotBlank @Size(max=80) String categoryLabel,
             @NotNull @Size(min=1,max=9) List<@NotNull @Valid QuizItem> items) {}
     @Serdeable public record QuizItem(@NotBlank @Size(max=200) String prompt,
             @NotNull @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
             @NotNull @Min(0) @Max(3) Integer answerIndex) {}
+    @Serdeable public record WordChain(@NotBlank @Size(max=80) String categoryLabel,
+            @NotNull @Size(min=1,max=9) List<@NotNull @Valid WordItem> items) {}
+    @Serdeable public record WordItem(@NotBlank @Size(max=200) String prompt,
+            @NotBlank @Size(max=120) String answerText) {}
     @Serdeable public record SourceReference(@NotNull ContentProvider provider,
             @Nullable @Size(max=120) String reference, @Nullable @Size(max=80) String contributor,
             @Nullable @Size(max=40) String license, @Nullable @Pattern(regexp="[a-z]{2,3}") String language) {}

@@ -11,6 +11,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository.ActionR
 import com.sadafm.livecommunication.room.repository.EngagementRepository.InviteResponse;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.Outcome;
 import com.sadafm.livecommunication.room.service.EngagementService;
+import com.sadafm.livecommunication.room.service.EngagementProgressService;
 import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.shared.config.ProblemType;
@@ -20,16 +21,19 @@ import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer.SeatConfiguration;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.zalando.problem.ThrowableProblem;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 @Singleton
+@Slf4j
 @RequiredArgsConstructor
 class EngagementServiceImpl implements EngagementService {
     private final EngagementRepository engagement;
@@ -39,6 +43,7 @@ class EngagementServiceImpl implements EngagementService {
     private final StageSeatSynchronizer seatSynchronizer;
     private final LiveKitGateway gateway;
     private final RoomEvents events;
+    private final EngagementProgressService progress;
     private final Clock clock;
 
     @Override
@@ -93,6 +98,9 @@ class EngagementServiceImpl implements EngagementService {
         if (request.quizChain() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
             throw ProblemType.INVALID_INPUT.because("Quiz chains are only available for quiz rounds");
         }
+        if (request.wordChain() != null && request.type() != Engagement.Mode.WORD_CHALLENGE) {
+            throw ProblemType.INVALID_INPUT.because("Word chains are only available for word clues");
+        }
         if (request.type() == Engagement.Mode.WORD_CHALLENGE) {
             if (prompt == null || answerText == null) {
                 throw ProblemType.INVALID_INPUT.because("A word challenge needs a clue and an answer");
@@ -105,21 +113,22 @@ class EngagementServiceImpl implements EngagementService {
         }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(),
-                options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()), request.source());
+                options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()),
+                sanitizeWordChain(request.wordChain()), request.source());
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
-                safe.answerIndex(), safe.answerText(), safe.quizChain()));
+                safe.answerIndex(), safe.answerText(), safe.quizChain(), safe.wordChain()));
         microphonePolicy.synchronize(
                 roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
     @Override
     public Engagement.Update reveal(UUID roomId, UUID userId, EngagementRequests.Round request) {
         Engagement.Update update = requireValue(engagement.activity(roomId, userId, "reveal", request.id(), request.speakerUserId()));
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_REVEALED, update);
+        announce(roomId, RoomEventType.ACTIVITY_REVEALED, update);
         return update;
     }
 
@@ -130,7 +139,7 @@ class EngagementServiceImpl implements EngagementService {
             microphonePolicy.synchronize(
                     roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         }
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
@@ -138,7 +147,7 @@ class EngagementServiceImpl implements EngagementService {
     public Engagement.Update advanceQuizChain(UUID roomId, UUID userId,
                                                EngagementRequests.QuizChainAction request) {
         Engagement.Update update = requireValue(engagement.advanceQuizChain(roomId, userId, request.id()));
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
@@ -146,7 +155,52 @@ class EngagementServiceImpl implements EngagementService {
     public Engagement.Update stopQuizChain(UUID roomId, UUID userId,
                                             EngagementRequests.QuizChainAction request) {
         Engagement.Update update = requireValue(engagement.stopQuizChain(roomId, userId, request.id()));
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update advanceWordChain(UUID roomId, UUID userId,
+                                               EngagementRequests.QuizChainAction request) {
+        Engagement.Update update = requireValue(engagement.advanceWordChain(roomId, userId, request.id()));
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update stopWordChain(UUID roomId, UUID userId,
+                                            EngagementRequests.QuizChainAction request) {
+        Engagement.Update update = requireValue(engagement.stopWordChain(roomId, userId, request.id()));
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public boolean recordStoryLine(UUID roomId, UUID userId, String text) {
+        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(text, 300);
+        if (cleaned == null) return false;
+        ActionResult<Engagement.Update> result = engagement.recordStoryLine(roomId, userId, cleaned, userId.toString());
+        if (result.outcome() == Outcome.ROUND_CHANGED || result.outcome() == Outcome.TURN_LOCKED) return false;
+        Engagement.Update update = requireValue(result);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return true;
+    }
+
+    @Override
+    public boolean recordWordGuess(UUID roomId, UUID userId, String guess) {
+        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(guess, 120);
+        if (cleaned == null) return false;
+        ActionResult<Engagement.Update> result = engagement.recordWordGuess(roomId, userId, cleaned, userId.toString());
+        if (result.outcome() == Outcome.ROUND_CHANGED || result.outcome() == Outcome.GUESS_TOO_FAST) return false;
+        Engagement.Update update = requireValue(result);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return true;
+    }
+
+    @Override
+    public Engagement.Update revealWordHint(UUID roomId, UUID userId, UUID activityId) {
+        Engagement.Update update = requireValue(engagement.revealWordHint(roomId, userId, activityId));
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
@@ -158,20 +212,22 @@ class EngagementServiceImpl implements EngagementService {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
         Engagement.Update update = requireValue(engagement.submit(roomId, userId, request.id(), statements, request.oddIndex()));
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
 
     @Override
-    public void guess(UUID roomId, UUID userId, EngagementRequests.Guess request) {
-        requireOutcome(engagement.guess(roomId, userId, request.id(), request.choice()), Outcome.VOTED);
+    public Engagement.Update guess(UUID roomId, UUID userId, EngagementRequests.Guess request) {
+        Engagement.Update update = requireValue(engagement.guess(roomId, userId, request.id(), request.choice()));
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
     }
 
     @Override
     public void clear(UUID roomId, UUID userId) {
         Engagement.Update update = requireValue(engagement.activity(roomId, userId, "clear", null, null));
         microphonePolicy.synchronize(roomId, UUID.fromString(engagement.hostId(roomId)), null);
-        events.announceEngagement(roomId, RoomEventType.ACTIVITY_CLEARED, update);
+        announce(roomId, RoomEventType.ACTIVITY_CLEARED, update);
     }
 
     @Override
@@ -183,21 +239,21 @@ class EngagementServiceImpl implements EngagementService {
             throw ProblemType.INVALID_INPUT.because("Poll question and options must contain visible text within the allowed limits");
         }
         Engagement.Update update = requireValue(engagement.openPoll(roomId, userId, question, optionA, optionB));
-        events.announceEngagement(roomId, RoomEventType.POLL_OPENED, update);
+        announce(roomId, RoomEventType.POLL_OPENED, update);
         return update;
     }
 
     @Override
     public Engagement.Update vote(UUID roomId, UUID userId, EngagementRequests.Vote request) {
         Engagement.Update update = requireValue(engagement.vote(roomId, userId, request.id(), request.choice()));
-        events.announceEngagement(roomId, RoomEventType.POLL_UPDATED, update);
+        announce(roomId, RoomEventType.POLL_UPDATED, update);
         return update;
     }
 
     @Override
     public Engagement.Update closePoll(UUID roomId, UUID userId, EngagementRequests.Round request) {
         Engagement.Update update = requireValue(engagement.closePoll(roomId, userId, request.id()));
-        events.announceEngagement(roomId, RoomEventType.POLL_CLOSED, update);
+        announce(roomId, RoomEventType.POLL_CLOSED, update);
         return update;
     }
 
@@ -288,13 +344,30 @@ class EngagementServiceImpl implements EngagementService {
         return new EngagementRequests.QuizItem(prompt, options, item.answerIndex());
     }
 
+    private static EngagementRequests.WordChain sanitizeWordChain(EngagementRequests.WordChain request) {
+        if (request == null) return null;
+        String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
+        if (categoryLabel == null || request.items() == null || request.items().isEmpty()
+                || request.items().size() > 9) {
+            throw ProblemType.INVALID_INPUT.because("Word chain details are invalid");
+        }
+        var items = request.items().stream().map(EngagementServiceImpl::sanitizeWordItem).toList();
+        return new EngagementRequests.WordChain(categoryLabel, items);
+    }
+
+    private static EngagementRequests.WordItem sanitizeWordItem(EngagementRequests.WordItem item) {
+        if (item == null) throw ProblemType.INVALID_INPUT.because("Word chain contains an invalid clue");
+        String prompt = TextSanitizer.cleanSingleLineWithinLimit(item.prompt(), 200);
+        String answer = TextSanitizer.cleanSingleLineWithinLimit(item.answerText(), 120);
+        if (prompt == null || answer == null) {
+            throw ProblemType.INVALID_INPUT.because("Word chain contains an invalid clue");
+        }
+        return new EngagementRequests.WordItem(prompt, answer);
+    }
+
     private static <T> T requireOutcome(ActionResult<T> result, Outcome expected) {
         if (result.outcome() != expected) throw problem(result.outcome());
         return requirePresent(result.value(), "Redis omitted the engagement result");
-    }
-
-    private static void requireOutcome(Outcome actual, Outcome expected) {
-        if (actual != expected) throw problem(actual);
     }
 
     private static <T> T requirePresent(T value, String message) {
@@ -312,7 +385,10 @@ class EngagementServiceImpl implements EngagementService {
             case NOT_SEATED -> ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
             case FULL -> ProblemType.STAGE_FULL.because("All stage seats are taken");
             case ON_STAGE -> ProblemType.ALREADY_ON_STAGE.because("The selected participant is already on stage");
-            case TOO_FAST -> ProblemType.MIC_INVITE_TOO_FAST.because("This listener has already received a mic invite recently");
+            case TOO_FAST, MIC_INVITE_TOO_FAST -> ProblemType.MIC_INVITE_TOO_FAST.because(
+                    "This listener has already received a mic invite recently");
+            case POLL_TOO_FAST -> ProblemType.POLL_VOTE_TOO_FAST.because("Wait a moment before voting again");
+            case GUESS_TOO_FAST -> ProblemType.COMMENTING_TOO_FAST.because("Wait before sending another word guess");
             case ROUND_CHANGED -> ProblemType.ACTIVITY_NOT_FOUND.because("The activity has changed or ended");
             case NO_INVITE -> ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");
             case NOT_QUEUED -> ProblemType.STAGE_FULL.because("Could not start the Micro-Mic pass");
@@ -329,5 +405,18 @@ class EngagementServiceImpl implements EngagementService {
             return new SeatConfiguration(authority, joinedAt, softExpiresAt);
         });
         events.announceStage(roomId, RoomEventType.STAGE_UPDATED, userId);
+    }
+
+    private void announce(UUID roomId, RoomEventType type, Engagement.Update update) {
+        List<Engagement.ProgressEvent> pending = update.progressEvents();
+        if (pending != null && !pending.isEmpty()) {
+            try {
+                progress.record(pending);
+                engagement.acknowledgeProgress(roomId, pending);
+            } catch (RuntimeException e) {
+                log.warn("Could not persist engagement progress for room {}", roomId, e);
+            }
+        }
+        events.announceEngagement(roomId, type, update);
     }
 }

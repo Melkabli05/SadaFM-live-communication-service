@@ -23,6 +23,7 @@ public enum ProblemType {
     MODERATOR_LIMIT_REACHED(HttpStatus.CONFLICT, "Moderator limit reached"),
     STAGE_FULL(HttpStatus.CONFLICT, "Stage is full"),
     MIC_INVITE_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "Mic invite sent too recently"),
+    POLL_VOTE_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "Poll vote sent too quickly"),
     MIC_INVITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Mic invitation not found or expired"),
     MIC_TURN_LOCKED(HttpStatus.FORBIDDEN, "Mic locked until your turn"),
     ACTIVITY_NOT_FOUND(HttpStatus.CONFLICT, "Room activity has changed"),

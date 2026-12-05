@@ -16,6 +16,7 @@ import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
+import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
@@ -45,12 +46,15 @@ class CommentServiceImpl implements CommentService {
 
     private static final Pattern BLOCKED_IMAGE_PATTERN = Pattern.compile(
             "(?is)(data:image/|<img\\b|!\\[[^\\]]*\\]\\([^)]+\\)|https?://\\S+\\.(?:png|jpe?g|webp|gif|svg|bmp|avif)(?:[?#]\\S*)?)");
+    private static final Pattern STORY_LINE_PATTERN = Pattern.compile("^\\s*Story:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WORD_GUESS_PATTERN = Pattern.compile("^\\s*Guess:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 
     // GIFs come from KLIPY only (the frontend searches KLIPY directly); any other
     // host — including the old Tenor/Giphy CDNs — is rejected with 400.
     private static final Set<String> ALLOWED_GIF_HOSTS = Set.of("static.klipy.com");
 
     private final VoiceRoomService rooms;
+    private final EngagementService engagement;
     private final CommentRepository comments;
     private final RoomAccessValidator access;
     private final StageRepository stage;
@@ -113,10 +117,26 @@ class CommentServiceImpl implements CommentService {
             case TOO_FAST -> throw ProblemType.COMMENTING_TOO_FAST.because("Wait a moment before commenting again");
             case KEPT -> {
                 gateway.broadcastChatEvent(ChatEvent.posted(roomId, comment.createdAt(), comment));
+                recordEngagementContribution(roomId, userId, type, said);
                 dispatchOfflineChatNotifications(room, userId, type == CommentType.GIF ? "Sent a GIF" : said, replyTo, validatedMentions);
             }
         }
         return comment;
+    }
+
+    private void recordEngagementContribution(UUID roomId, UUID userId, CommentType type, String content) {
+        if (type != CommentType.TEXT) return;
+        var storyLine = STORY_LINE_PATTERN.matcher(content);
+        var wordGuess = WORD_GUESS_PATTERN.matcher(content);
+        try {
+            if (storyLine.matches()) {
+                engagement.recordStoryLine(roomId, userId, storyLine.group(1));
+            } else if (wordGuess.matches()) {
+                engagement.recordWordGuess(roomId, userId, wordGuess.group(1));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not record engagement contribution in room {}", roomId, e);
+        }
     }
 
     private void dispatchOfflineChatNotifications(

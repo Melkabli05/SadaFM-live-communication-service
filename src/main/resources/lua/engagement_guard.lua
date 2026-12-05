@@ -23,16 +23,109 @@ local function optional(value)
   if value ~= cjson.null then return value end
 end
 
+local function newPlayer(id)
+  return {
+    userId=id, points=0, quizPoints=0, quizCorrectCount=0, quizStreak=0, quizBestStreak=0,
+    truthsPoints=0, truthsSpottedCount=0, truthsStreak=0, truthsBluffWinsCount=0,
+    pollsVotedCount=0, storyPoints=0, storyLinesCount=0, hotSeatTurnsCount=0,
+    wordPoints=0, wordSolvesCount=0, wordStreak=0, wordBestStreak=0
+  }
+end
+
+local function player(id)
+  local encoded = redis.call('HGET', KEYS[17], id)
+  local value = encoded and cjson.decode(encoded) or newPlayer(id)
+  value.wordStreak = value.wordStreak or 0
+  value.wordBestStreak = value.wordBestStreak or 0
+  return value
+end
+
+local function savePlayer(value)
+  redis.call('HSET', KEYS[17], value.userId, cjson.encode(value))
+  redis.call('EXPIRE', KEYS[17], ttl)
+end
+
+local function roomGamification()
+  local stored = redis.call('HGETALL', KEYS[17])
+  local players = {}
+  for index = 1, #stored, 2 do
+    local value = cjson.decode(stored[index + 1])
+    value.wordStreak = value.wordStreak or 0
+    value.wordBestStreak = value.wordBestStreak or 0
+    table.insert(players, value)
+  end
+  table.sort(players, function(left, right)
+    if left.points == right.points then return left.userId < right.userId end
+    return left.points > right.points
+  end)
+  return {players=players}
+end
+
+local function pendingProgressEvents()
+  local stored = redis.call('HGETALL', KEYS[18])
+  local events = {}
+  for index = 1, #stored, 2 do
+    table.insert(events, cjson.decode(stored[index + 1]))
+  end
+  return #events > 0 and events or nil
+end
+
+local function queueProgressEvents(events)
+  for _, event in ipairs(events) do
+    redis.call('HSET', KEYS[18], event.eventId, cjson.encode(event))
+  end
+  if #events > 0 then redis.call('EXPIRE', KEYS[18], ttl) end
+end
+
+local function storySummary(activity)
+  local contributors = {}
+  for userId, tally in pairs(activity.storyContributors or {}) do
+    table.insert(contributors, {
+      userId=userId, lineCount=tally.lineCount, twistCount=tally.twistCount, points=tally.points
+    })
+  end
+  table.sort(contributors, function(left, right)
+    if left.points == right.points then
+      if left.lineCount == right.lineCount then return left.userId < right.userId end
+      return left.lineCount > right.lineCount
+    end
+    return left.points > right.points
+  end)
+  local lineCount = activity.storyLineCount or 0
+  local targetBeats = 5
+  return {
+    lineCount=lineCount, targetBeats=targetBeats,
+    progressPercent=math.min(100, math.floor(lineCount * 100 / targetBeats + 0.5)),
+    goalReached=lineCount >= targetBeats, contributorCount=#contributors,
+    totalPoints=activity.storyTotalPoints or 0, contributors=contributors
+  }
+end
+
 local function publicActivity(activity)
   if not activity then return nil end
   local visible = cjson.decode(cjson.encode(activity))
+  local revealed = visible.revealed
   visible.source = nil
+  if visible.type == 'FINISH_SENTENCE' then
+    visible.storySummary = storySummary(visible)
+    visible.storyContributors = nil
+    visible.storyLineCount = nil
+    visible.storyTotalPoints = nil
+  end
   if visible.quizChain then
     visible.quizChain = {
       currentNumber=visible.quizChain.currentNumber,
       totalCount=visible.quizChain.totalCount,
       remainingCount=#visible.quizChain.queue,
       categoryLabel=visible.quizChain.categoryLabel
+    }
+  end
+  if visible.wordChain then
+    visible.wordChain = {
+      currentNumber=visible.wordChain.currentNumber,
+      totalCount=visible.wordChain.totalCount,
+      remainingCount=#visible.wordChain.queue,
+      categoryLabel=visible.wordChain.categoryLabel
     }
   end
   if visible.type == 'TWO_TRUTHS' then
@@ -43,7 +136,10 @@ local function publicActivity(activity)
     visible.revealed = nil
   elseif visible.type == 'WORD_CHALLENGE' then
     if not visible.revealed then visible.answerText = nil end
-    visible.revealed = nil
+    visible.answerNormalized = nil
+    visible.wordHintMasks = nil
   end
+  if not revealed then visible.outcomes = nil end
+  visible.revealed = nil
   return visible
 end

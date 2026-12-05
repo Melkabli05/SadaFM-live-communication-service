@@ -24,7 +24,55 @@ public final class Engagement {
                            @Nullable String prompt, @Nullable List<String> statements, @Nullable UUID speakerUserId,
                            @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable List<Integer> counts,
                            @Nullable List<String> options, @Nullable Integer answerIndex,
-                           @Nullable String answerText, @Nullable QuizChainProgress quizChain) {}
+                           @Nullable String answerText, @Nullable QuizChainProgress quizChain,
+                           @Nullable List<PlayerOutcome> outcomes, @Nullable List<StoryLine> storyLines,
+                           @Nullable List<WordGuess> wordGuesses, @Nullable String wordMask,
+                           @Nullable Integer revealedLettersCount, @Nullable Boolean canRevealWordHint,
+                           @Nullable RoundSummary roundSummary,
+                           @Nullable StorySummary storySummary,
+                           @Nullable WordChainProgress wordChain) {}
+
+    @Serdeable
+    public record WordChainProgress(int currentNumber, int totalCount, int remainingCount, String categoryLabel) {}
+
+    @Serdeable
+    public record PlayerOutcome(UUID userId, UUID activityId, Mode type, String role, boolean correct,
+                                boolean bluffWin, int points, int totalPoints, int streak, int bestStreak,
+                                int totalVotes, int correctCount, int wrongCount, int accuracyPercent,
+                                @Nullable Integer rank, @Nullable Double elapsedSeconds) {}
+
+    @Serdeable
+    public record RoundSummary(int totalVotes, int correctCount, int wrongCount, int accuracyPercent) {}
+
+    @Serdeable
+    public record StorySummary(int lineCount, int targetBeats, int progressPercent, boolean goalReached,
+                              int contributorCount, int totalPoints, List<StoryContributor> contributors) {}
+
+    @Serdeable
+    public record StoryContributor(UUID userId, int lineCount, int twistCount, int points) {}
+
+    @Serdeable
+    public record StoryLine(UUID id, UUID userId, String author, String text, int points, boolean usedTwist,
+                            long createdAt) {}
+
+    @Serdeable
+    public record WordGuess(UUID id, UUID userId, String author, String text, String result,
+                            @Nullable Integer rank, @Nullable Integer points,
+                            @Nullable Double elapsedSeconds, long createdAt) {}
+
+    @Serdeable
+    public record PlayerStats(UUID userId, int points, int quizPoints, int quizCorrectCount, int quizStreak,
+                              int quizBestStreak, int truthsPoints, int truthsSpottedCount, int truthsStreak,
+                              int truthsBluffWinsCount, int pollsVotedCount, int storyPoints, int storyLinesCount,
+                              int hotSeatTurnsCount, int wordPoints, int wordSolvesCount,
+                              int wordStreak, int wordBestStreak, @Nullable Double wordFastestSolveSec) {}
+
+    @Serdeable
+    public record Gamification(List<PlayerStats> players) {}
+
+    @Serdeable
+    public record ProgressEvent(String eventId, UUID userId, UUID activityId, String kind, boolean correct,
+                                int points, @Nullable Double elapsedSeconds, @Nullable Integer rank, long createdAt) {}
 
     @Serdeable
     public record Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB) {}
@@ -35,11 +83,29 @@ public final class Engagement {
     @Serdeable
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Update(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
-                         @Nullable Boolean microMicEnabled, @Nullable Invite invite) {}
+                         @Nullable Boolean microMicEnabled, @Nullable Invite invite,
+                         @Nullable Gamification gamification, @Nullable List<ProgressEvent> progressEvents) {
+        public Update(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
+                      @Nullable Boolean microMicEnabled, @Nullable Invite invite) {
+            this(revision, serverNow, activity, poll, microMicEnabled, invite, null, null);
+        }
+
+        public Update(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
+                      @Nullable Boolean microMicEnabled, @Nullable Invite invite,
+                      @Nullable Gamification gamification) {
+            this(revision, serverNow, activity, poll, microMicEnabled, invite, gamification, null);
+        }
+    }
 
     @Serdeable
     public record Snapshot(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
-                           @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled) {}
+                           @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled,
+                           @Nullable Gamification gamification) {
+        public Snapshot(long revision, long serverNow, @Nullable Activity activity, @Nullable Poll poll,
+                        @Nullable Choice myPollVote, @Nullable Integer myGuess, boolean microMicEnabled) {
+            this(revision, serverNow, activity, poll, myPollVote, myGuess, microMicEnabled, null);
+        }
+    }
 
     @Serdeable
     public record SeatPass(long joinedAt, long softExpiresAt) {}

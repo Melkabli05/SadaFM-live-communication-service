@@ -12,8 +12,13 @@ public interface EngagementService {
     Engagement.Update nextTurn(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
     Engagement.Update advanceQuizChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update stopQuizChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
+    Engagement.Update advanceWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
+    Engagement.Update stopWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
+    boolean recordStoryLine(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String text);
+    boolean recordWordGuess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String guess);
+    Engagement.Update revealWordHint(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId);
     Engagement.Update submit(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Statements request);
-    void guess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Guess request);
+    Engagement.Update guess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Guess request);
     void clear(@NonNull UUID roomId, @NonNull UUID userId);
     Engagement.Update openPoll(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.OpenPoll request);
     Engagement.Update vote(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Vote request);

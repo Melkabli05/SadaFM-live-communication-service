@@ -1,18 +1,35 @@
 local activityKey, votes = KEYS[5], KEYS[6]
 local encoded = redis.call('GET', activityKey)
 local activity = encoded and cjson.decode(encoded) or nil
+local progressEvents = {}
 local function snapshot()
-  return {revision=revision(), serverNow=now, activity=publicActivity(activity)}
+  queueProgressEvents(progressEvents)
+  return {revision=revision(), serverNow=now, activity=publicActivity(activity), gamification=roomGamification(),
+    progressEvents=pendingProgressEvents()}
 end
 local function save()
   redis.call('SET', activityKey, cjson.encode(activity), 'EX', ttl)
   return {'OK', cjson.encode(snapshot())}
+end
+local function closeWordRound()
+  if not activity or activity.type ~= 'WORD_CHALLENGE' or activity.revealed then return end
+  local entries = redis.call('HGETALL', votes)
+  for index = 1, #entries, 2 do
+    local userId = string.match(entries[index], '^guessAt:(.+)$')
+    if userId and not redis.call('HGET', votes, 'solver:' .. userId) then
+      table.insert(progressEvents, {
+        eventId=activity.id .. ':miss:' .. userId, userId=userId, activityId=activity.id,
+        kind='WORD_MISS', correct=false, points=0, createdAt=now
+      })
+    end
+  end
 end
 if action == 'start' then
   if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
   if optional(data.durationSeconds) and user ~= host then return {'HOST_ONLY'} end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
+  closeWordRound()
   if data.type == 'HOT_SEAT' and not speaker then
     speaker = seated(user) and user or host
   end
@@ -26,6 +43,12 @@ if action == 'start' then
     end
   else
     activity.prompt = data.prompt
+    if data.type == 'FINISH_SENTENCE' then
+      activity.storyLines = {}
+      activity.storyContributors = {}
+      activity.storyLineCount = 0
+      activity.storyTotalPoints = 0
+    end
     if data.type == 'QUIZ_ROUND' then
       activity.options = data.options
       redis.call('HSET', votes, 'answer', data.answerIndex)
@@ -43,6 +66,20 @@ if action == 'start' then
       end
     elseif data.type == 'WORD_CHALLENGE' then
       activity.answerText = data.answerText
+      activity.answerNormalized = data.answerNormalized
+      activity.wordHintMasks = data.wordHintMasks or {}
+      activity.wordMask = activity.wordHintMasks[1]
+      activity.revealedLettersCount = 0
+      activity.canRevealWordHint = #activity.wordHintMasks > 2
+      local chain = optional(data.wordChain)
+      if chain then
+        activity.wordChain = {
+          queue=chain.items,
+          currentNumber=1,
+          totalCount=#chain.items + 1,
+          categoryLabel=chain.categoryLabel
+        }
+      end
     end
     local durationSeconds = optional(data.durationSeconds)
     if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
@@ -55,21 +92,130 @@ if action == 'next' and activity and activity.type == 'HOT_SEAT' then
   if not moderator and currentSpeaker ~= user then return {'TURN_LOCKED'} end
   if optional(data.speakerUserId) and not moderator then return {'FORBIDDEN'} end
 elseif action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then
-  return {'FORBIDDEN'}
+  if action ~= 'story-line' and action ~= 'word-guess' then return {'FORBIDDEN'} end
 end
 if not activity and action ~= 'clear' then return {'ROUND_CHANGED'} end
 if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND_CHANGED'} end
 if action == 'clear' then
+  closeWordRound()
   redis.call('DEL', activityKey, votes)
-  return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil})}
+  activity = nil
+  queueProgressEvents(progressEvents)
+  return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil,
+    gamification=roomGamification(), progressEvents=pendingProgressEvents()})}
+end
+if action == 'story-line' then
+  if activity.type ~= 'FINISH_SENTENCE' or not seated(user) then return {'ROUND_CHANGED'} end
+  if activity.speakerUserId ~= user then return {'TURN_LOCKED'} end
+  if activity.storyLineTurn == (activity.turn or 0) then return {'ROUND_CHANGED'} end
+  local text = tostring(data.text or '')
+  local words = 0
+  for _ in string.gmatch(text, '%S+') do words = words + 1 end
+  if words == 0 then return {'ROUND_CHANGED'} end
+  local lower = string.lower(text)
+  local usedTwist = string.find(lower, 'plot twist', 1, true) or string.find(lower, 'out of nowhere', 1, true)
+      or string.find(lower, 'before i could react', 1, true) or string.find(lower, 'turns out', 1, true)
+      or string.find(lower, 'suddenly', 1, true) or string.find(lower, 'meanwhile', 1, true)
+      or string.find(lower, 'instead', 1, true) or string.find(lower, 'unfortunately', 1, true)
+      or string.find(lower, 'fortunately', 1, true)
+  local points = words == 1 and 10 or (20 + (words >= 7 and 10 or 0) + (usedTwist and 15 or 0))
+  activity.storyLines = activity.storyLines or {}
+  if #activity.storyLines >= 12 then table.remove(activity.storyLines, 1) end
+  table.insert(activity.storyLines, {
+    id=data.lineId, userId=user, author=data.author, text=text, points=points,
+    usedTwist=usedTwist and true or false, createdAt=now
+  })
+  activity.storyLineTurn = activity.turn or 0
+  activity.storyLineCount = (activity.storyLineCount or 0) + 1
+  activity.storyTotalPoints = (activity.storyTotalPoints or 0) + points
+  activity.storyContributors = activity.storyContributors or {}
+  local contributor = activity.storyContributors[user] or {lineCount=0, twistCount=0, points=0}
+  contributor.lineCount = contributor.lineCount + 1
+  contributor.twistCount = contributor.twistCount + (usedTwist and 1 or 0)
+  contributor.points = contributor.points + points
+  activity.storyContributors[user] = contributor
+  local stats = player(user)
+  stats.points = stats.points + points
+  stats.storyPoints = stats.storyPoints + points
+  stats.storyLinesCount = stats.storyLinesCount + 1
+  savePlayer(stats)
+  table.insert(progressEvents, {
+    eventId=data.lineId, userId=user, activityId=activity.id, kind='STORY_LINE', correct=true,
+    points=points, createdAt=now
+  })
+  return save()
+end
+if action == 'word-guess' then
+  if activity.type ~= 'WORD_CHALLENGE' or activity.revealed then return {'ROUND_CHANGED'} end
+  if activity.authorId == user then return {'ROUND_CHANGED'} end
+  local guess = tostring(data.normalizedGuess or '')
+  local guessText = tostring(data.guessText or '')
+  if guess == '' or guessText == '' then return {'ROUND_CHANGED'} end
+  local previousAttempt = redis.call('HGET', votes, 'guessAt:' .. user)
+  if previousAttempt and now - tonumber(previousAttempt) < 1500 then return {'GUESS_TOO_FAST'} end
+  redis.call('HSET', votes, 'guessAt:' .. user, now)
+  local isCorrect = guess == tostring(activity.answerNormalized or '')
+  local rank = nil
+  local points = nil
+  local result = 'miss'
+  local elapsedSeconds = (now - activity.startedAt) / 1000
+  if isCorrect then
+    local previousRank = redis.call('HGET', votes, 'solver:' .. user)
+    if previousRank then
+      rank = tonumber(previousRank)
+    else
+      rank = tonumber(redis.call('HINCRBY', votes, 'solverCount', 1))
+      redis.call('HSET', votes, 'solver:' .. user, rank)
+    end
+    points = math.max(20, (rank == 1 and 100 or rank == 2 and 75 or rank == 3 and 55 or 40) - math.min(35, (activity.revealedLettersCount or 0) * 10))
+    result = 'solved'
+    closeWordRound()
+    activity.revealed = true
+    local stats = player(user)
+    stats.points = stats.points + points
+    stats.wordPoints = stats.wordPoints + points
+    stats.wordSolvesCount = stats.wordSolvesCount + 1
+    stats.wordStreak = stats.wordStreak + 1
+    stats.wordBestStreak = math.max(stats.wordBestStreak, stats.wordStreak)
+    stats.wordFastestSolveSec = stats.wordFastestSolveSec
+        and math.min(stats.wordFastestSolveSec, elapsedSeconds) or elapsedSeconds
+    savePlayer(stats)
+    table.insert(progressEvents, {
+      eventId=data.guessId, userId=user, activityId=activity.id, kind='WORD_SOLVE', correct=true,
+      points=points, rank=rank, elapsedSeconds=elapsedSeconds, createdAt=now
+    })
+  end
+  activity.wordGuesses = activity.wordGuesses or {}
+  if #activity.wordGuesses >= 100 then table.remove(activity.wordGuesses, 1) end
+  table.insert(activity.wordGuesses, {
+    id=data.guessId, userId=user, author=data.author, text=guessText, result=result,
+    rank=rank, points=points, elapsedSeconds=isCorrect and elapsedSeconds or nil, createdAt=now
+  })
+  return save()
+end
+if action == 'word-hint' then
+  if not moderator then return {'FORBIDDEN'} end
+  if activity.type ~= 'WORD_CHALLENGE' or activity.revealed then return {'ROUND_CHANGED'} end
+  local masks = activity.wordHintMasks or {}
+  local nextCount = (activity.revealedLettersCount or 0) + 1
+  if nextCount > #masks - 2 then return {'ROUND_CHANGED'} end
+  activity.revealedLettersCount = nextCount
+  activity.wordMask = masks[nextCount + 1]
+  activity.canRevealWordHint = nextCount < #masks - 2
+  return save()
 end
 if action == 'quiz-stop' then
   if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain then return {'ROUND_CHANGED'} end
   activity.quizChain = nil
   return save()
 end
+if action == 'word-stop' then
+  if activity.type ~= 'WORD_CHALLENGE' or not activity.wordChain then return {'ROUND_CHANGED'} end
+  activity.wordChain = nil
+  return save()
+end
 if action == 'quiz-next' then
-  if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain or #activity.quizChain.queue == 0 then
+  if activity.type ~= 'QUIZ_ROUND' or not activity.revealed or not activity.quizChain or #activity.quizChain.queue == 0 then
     return {'ROUND_CHANGED'}
   end
   local chain = activity.quizChain
@@ -91,6 +237,31 @@ if action == 'quiz-next' then
   chain.currentNumber = chain.currentNumber + 1
   return save()
 end
+if action == 'word-next' then
+  if activity.type ~= 'WORD_CHALLENGE' or not activity.revealed or not activity.wordChain
+      or #activity.wordChain.queue == 0 then
+    return {'ROUND_CHANGED'}
+  end
+  local chain = activity.wordChain
+  local nextWord = table.remove(chain.queue, 1)
+  redis.call('DEL', votes)
+  activity.id = data.nextId
+  activity.prompt = nextWord.prompt
+  activity.answerText = nextWord.answerText
+  activity.answerNormalized = nextWord.answerNormalized
+  activity.wordHintMasks = nextWord.wordHintMasks
+  activity.wordMask = activity.wordHintMasks[1]
+  activity.revealedLettersCount = 0
+  activity.canRevealWordHint = #activity.wordHintMasks > 2
+  activity.wordGuesses = nil
+  activity.outcomes = nil
+  activity.roundSummary = nil
+  activity.revealed = nil
+  activity.startedAt = now
+  activity.endsAt = nil
+  chain.currentNumber = chain.currentNumber + 1
+  return save()
+end
 if action == 'next' then
   if activity.type ~= 'FINISH_SENTENCE' and activity.type ~= 'HOT_SEAT' then return {'ROUND_CHANGED'} end
   local speaker = optional(data.speakerUserId)
@@ -101,6 +272,17 @@ if action == 'next' then
     local current = optional(activity.speakerUserId) or optional(activity.authorId)
     local rank = current and redis.call('ZRANK', KEYS[4], current)
     speaker = speakers[((rank or -1) + 1) % #speakers + 1]
+  end
+  if activity.type == 'HOT_SEAT' then
+    local completedSpeaker = optional(activity.speakerUserId) or optional(activity.authorId) or host
+    local stats = player(completedSpeaker)
+    stats.points = stats.points + 20
+    stats.hotSeatTurnsCount = stats.hotSeatTurnsCount + 1
+    savePlayer(stats)
+    table.insert(progressEvents, {
+      eventId=activity.id .. ':' .. tostring(activity.turn or 0), userId=completedSpeaker,
+      activityId=activity.id, kind='HOT_SEAT_TURN', correct=true, points=20, createdAt=now
+    })
   end
   activity.turn = (activity.turn or 0) + 1
   activity.speakerUserId = speaker
@@ -128,6 +310,7 @@ if guessable and not activity.statements and not activity.options then return {'
 if action == 'guess' then
   if not guessable then return {'ROUND_CHANGED'} end
   if not present(user) then return {'NOT_IN_ROOM'} end
+  if activity.type == 'TWO_TRUTHS' and activity.authorId == user then return {'FORBIDDEN'} end
   local choice = tonumber(data.choice)
   local optionCount = activity.options and #activity.options or #activity.statements
   if not choice or choice < 0 or choice >= optionCount then return {'INVALID_CHOICE'} end
@@ -136,12 +319,17 @@ if action == 'guess' then
   if previous ~= choiceKey then
     if previous then redis.call('HINCRBY', votes, 'count:' .. previous, -1) end
     redis.call('HINCRBY', votes, 'count:' .. choiceKey, 1)
-    redis.call('HSET', votes, user, choiceKey)
+    redis.call('HSET', votes, user, choiceKey, 'at:' .. user, now)
+  end
+  activity.counts = {}
+  for index = 0, optionCount - 1 do
+    activity.counts[index + 1] = tonumber(redis.call('HGET', votes, 'count:' .. index) or 0)
   end
   redis.call('EXPIRE', votes, ttl)
-  return {'VOTED'}
+  return save()
 end
 if not moderator and activity.authorId ~= user then return {'FORBIDDEN'} end
+if activity.type == 'WORD_CHALLENGE' then closeWordRound() end
 local answerIndex = tonumber(redis.call('HGET', votes, 'answer'))
 if activity.type == 'QUIZ_ROUND' then
   activity.answerIndex = answerIndex
@@ -151,6 +339,100 @@ end
 activity.revealed = true
 if guessable then
   local optionCount = activity.options and #activity.options or #activity.statements
-  for i=0,optionCount-1 do activity.counts = activity.counts or {}; activity.counts[i+1] = tonumber(redis.call('HGET', votes, 'count:' .. i) or 0) end
+  for i=0,optionCount-1 do
+    activity.counts = activity.counts or {}
+    activity.counts[i+1] = tonumber(redis.call('HGET', votes, 'count:' .. i) or 0)
+  end
+  local answer = activity.type == 'QUIZ_ROUND' and activity.answerIndex or activity.oddIndex
+  local entries = redis.call('HGETALL', votes)
+  local voters = {}
+  local totalVotes = 0
+  local correctVotes = 0
+  for index = 1, #entries, 2 do
+    local key = entries[index]
+    if key ~= 'answer' and not string.match(key, '^count:') and not string.match(key, '^at:') then
+      local choice = tonumber(entries[index + 1])
+      if choice then
+        totalVotes = totalVotes + 1
+        if choice == answer then correctVotes = correctVotes + 1 end
+        table.insert(voters, {userId=key, choice=choice})
+      end
+    end
+  end
+  local fooled = totalVotes - correctVotes
+  local accuracy = totalVotes > 0 and math.floor(correctVotes * 100 / totalVotes + 0.5) or 0
+  activity.roundSummary = {totalVotes=totalVotes, correctCount=correctVotes, wrongCount=fooled, accuracyPercent=accuracy}
+  local outcomes = {}
+  if activity.type == 'TWO_TRUTHS' then
+    local author = player(activity.authorId)
+    local authorPoints = fooled > 0 and math.min(120, 40 + fooled * 25) or 0
+    author.points = author.points + authorPoints
+    author.truthsPoints = author.truthsPoints + authorPoints
+    author.truthsBluffWinsCount = author.truthsBluffWinsCount + (fooled > 0 and 1 or 0)
+    savePlayer(author)
+    table.insert(outcomes, {
+      userId=activity.authorId, activityId=activity.id, type=activity.type, role='AUTHOR',
+      correct=fooled > 0, bluffWin=fooled > 0, points=authorPoints, totalPoints=author.points,
+      streak=0, bestStreak=0, totalVotes=totalVotes, correctCount=correctVotes,
+      wrongCount=fooled, accuracyPercent=accuracy
+    })
+    table.insert(progressEvents, {
+      eventId=activity.id .. ':author', userId=activity.authorId, activityId=activity.id,
+      kind='TWO_TRUTHS_BLUFF', correct=fooled > 0, points=authorPoints, createdAt=now
+    })
+  end
+  for _, vote in ipairs(voters) do
+    local userId = vote.userId
+    if not (activity.type == 'TWO_TRUTHS' and userId == activity.authorId) then
+      local correct = vote.choice == answer
+      local pickedAt = tonumber(redis.call('HGET', votes, 'at:' .. userId))
+      local elapsed = pickedAt and math.max(0.5, (pickedAt - activity.startedAt) / 1000) or nil
+      local stats = player(userId)
+      local points = 0
+      local streak = stats.quizStreak
+      local bestStreak = stats.quizBestStreak
+      if activity.type == 'QUIZ_ROUND' then
+        if correct then
+          local speedBonus = elapsed and math.max(0, math.min(40, math.floor(40 - elapsed * 2.5 + 0.5))) or 15
+          local streakBonus = math.min(30, stats.quizStreak * 10)
+          points = 60 + speedBonus + streakBonus
+          stats.quizStreak = stats.quizStreak + 1
+          stats.quizBestStreak = math.max(stats.quizBestStreak, stats.quizStreak)
+          stats.quizCorrectCount = stats.quizCorrectCount + 1
+        else
+          stats.quizStreak = 0
+        end
+        stats.quizPoints = stats.quizPoints + points
+        streak = stats.quizStreak
+        bestStreak = stats.quizBestStreak
+      else
+        if correct then
+          local speedBonus = elapsed and math.max(0, math.min(35, math.floor(35 - elapsed * 2 + 0.5))) or 15
+          points = 65 + speedBonus
+          stats.truthsSpottedCount = stats.truthsSpottedCount + 1
+          stats.truthsStreak = stats.truthsStreak + 1
+        else
+          stats.truthsStreak = 0
+        end
+        stats.truthsPoints = stats.truthsPoints + points
+        streak = stats.truthsStreak
+        bestStreak = stats.truthsStreak
+      end
+      stats.points = stats.points + points
+      savePlayer(stats)
+      table.insert(outcomes, {
+        userId=userId, activityId=activity.id, type=activity.type, role='GUESSER',
+        correct=correct, bluffWin=false, points=points, totalPoints=stats.points, streak=streak,
+        bestStreak=bestStreak, totalVotes=totalVotes, correctCount=correctVotes,
+        wrongCount=fooled, accuracyPercent=accuracy, elapsedSeconds=elapsed
+      })
+      table.insert(progressEvents, {
+        eventId=activity.id .. ':' .. userId, userId=userId, activityId=activity.id,
+        kind=activity.type == 'QUIZ_ROUND' and 'QUIZ_ROUND' or 'TWO_TRUTHS_GUESS',
+        correct=correct, points=points, elapsedSeconds=elapsed, createdAt=now
+      })
+    end
+  end
+  activity.outcomes = outcomes
 end
 return save()

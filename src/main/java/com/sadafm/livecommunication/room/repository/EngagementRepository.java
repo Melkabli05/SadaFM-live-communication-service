@@ -2,6 +2,7 @@ package com.sadafm.livecommunication.room.repository;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
+import com.sadafm.livecommunication.room.service.WordGuessNormalizer;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
 import io.lettuce.core.ScriptOutputType;
@@ -22,7 +23,8 @@ import java.util.UUID;
 public class EngagementRepository extends RedisRepository {
     public enum Outcome {
         OK, VOTED, DECLINED, SEATED, FORBIDDEN, TURN_LOCKED, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
-        ON_STAGE, TOO_FAST, ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE
+        ON_STAGE, TOO_FAST, MIC_INVITE_TOO_FAST, POLL_TOO_FAST, GUESS_TOO_FAST,
+        ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE
     }
 
     public record ActionResult<T>(Outcome outcome, @Nullable T value) {}
@@ -37,6 +39,7 @@ public class EngagementRepository extends RedisRepository {
     private final LuaScript poll;
     private final LuaScript mic;
     private final LuaScript snapshot;
+    private final LuaScript progressAck;
 
     public EngagementRepository(StatefulRedisConnection<String, String> connection, Clock clock, ObjectMapper json,
                                 ResourceResolver resources) {
@@ -49,6 +52,7 @@ public class EngagementRepository extends RedisRepository {
         poll = LuaScript.load(resources, "lua/engagement_guard.lua", "lua/engagement_poll_actions.lua");
         mic = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/engagement_guard.lua", "lua/room_mic_pass.lua");
         snapshot = LuaScript.load(resources, "lua/engagement_snapshot.lua");
+        progressAck = LuaScript.load(resources, "lua/engagement_progress_ack.lua");
     }
 
     public void initialize(UUID roomId, UUID hostId, int seats) {
@@ -67,14 +71,15 @@ public class EngagementRepository extends RedisRepository {
 
     public void clear(UUID roomId) {
         clear.execute(connection.sync(), ScriptOutputType.INTEGER,
-                new String[]{metaKey(roomId), invitesKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId), seatModesKey(roomId)},
+                new String[]{metaKey(roomId), invitesKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId), seatModesKey(roomId), gamificationKey(roomId), progressOutboxKey(roomId)},
                 inviteKeyPrefix(roomId), inviteCooldownPrefix(roomId));
     }
 
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
                                                  UUID speakerUserId, Integer durationSeconds, List<String> statements,
                                                  Integer oddIndex, List<String> options, Integer answerIndex,
-                                                 String answerText, EngagementRequests.QuizChain quizChain) {
+                                                 String answerText, EngagementRequests.QuizChain quizChain,
+                                                 EngagementRequests.WordChain wordChain) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
         data.put("type", type.name());
@@ -86,8 +91,39 @@ public class EngagementRepository extends RedisRepository {
         data.put("options", options);
         data.put("answerIndex", answerIndex);
         data.put("answerText", answerText);
+        data.put("answerNormalized", answerText == null ? null : WordGuessNormalizer.normalize(answerText));
+        data.put("wordHintMasks", answerText == null ? null : WordGuessNormalizer.hintMasks(answerText));
         data.put("quizChain", quizChain);
+        data.put("wordChain", redisWordChain(wordChain));
         return runJson(activity, roomId, userId, userId, "start", data, Engagement.Update.class);
+    }
+
+    private static Map<String, Object> redisWordChain(EngagementRequests.WordChain chain) {
+        if (chain == null) return null;
+        List<Map<String, Object>> items = chain.items().stream().map(item -> {
+            String answer = item.answerText();
+            return data("prompt", item.prompt(), "answerText", answer,
+                    "answerNormalized", WordGuessNormalizer.normalize(answer),
+                    "wordHintMasks", WordGuessNormalizer.hintMasks(answer));
+        }).toList();
+        return data("categoryLabel", chain.categoryLabel(), "items", items);
+    }
+
+    public ActionResult<Engagement.Update> recordStoryLine(UUID roomId, UUID userId, String text, String author) {
+        return runJson(activity, roomId, userId, userId, "story-line", data(
+                "lineId", UUID.randomUUID().toString(), "text", text,
+                "author", author), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> recordWordGuess(UUID roomId, UUID userId, String guess, String author) {
+        return runJson(activity, roomId, userId, userId, "word-guess", data(
+                "guessId", UUID.randomUUID().toString(), "guessText", guess,
+                "normalizedGuess", WordGuessNormalizer.normalize(guess), "author", author), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> revealWordHint(UUID roomId, UUID userId, UUID activityId) {
+        return runJson(activity, roomId, userId, userId, "word-hint",
+                data("id", activityId.toString()), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> advanceQuizChain(UUID roomId, UUID userId, UUID activityId) {
@@ -97,6 +133,16 @@ public class EngagementRepository extends RedisRepository {
 
     public ActionResult<Engagement.Update> stopQuizChain(UUID roomId, UUID userId, UUID activityId) {
         return runJson(activity, roomId, userId, userId, "quiz-stop", data(
+                "id", activityId.toString()), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> advanceWordChain(UUID roomId, UUID userId, UUID activityId) {
+        return runJson(activity, roomId, userId, userId, "word-next", data(
+                "id", activityId.toString(), "nextId", UUID.randomUUID().toString()), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> stopWordChain(UUID roomId, UUID userId, UUID activityId) {
+        return runJson(activity, roomId, userId, userId, "word-stop", data(
                 "id", activityId.toString()), Engagement.Update.class);
     }
 
@@ -112,9 +158,9 @@ public class EngagementRepository extends RedisRepository {
                 "id", id.toString(), "statements", statements, "oddIndex", oddIndex), Engagement.Update.class);
     }
 
-    public Outcome guess(UUID roomId, UUID userId, UUID id, Integer choice) {
-        return outcome(activity, roomId, userId, userId, "guess",
-                data("id", string(id), "choice", String.valueOf(choice)));
+    public ActionResult<Engagement.Update> guess(UUID roomId, UUID userId, UUID id, Integer choice) {
+        return runJson(activity, roomId, userId, userId, "guess",
+                data("id", string(id), "choice", String.valueOf(choice)), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> openPoll(UUID roomId, UUID userId, String question, String optionA, String optionB) {
@@ -188,13 +234,25 @@ public class EngagementRepository extends RedisRepository {
 
     public Engagement.Snapshot snapshot(UUID roomId, UUID userId) {
         String encoded = snapshot.execute(connection.sync(), ScriptOutputType.VALUE,
-                new String[]{metaKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId)},
+                new String[]{metaKey(roomId), activityKey(roomId), activityVotesKey(roomId), pollKey(roomId), gamificationKey(roomId), progressOutboxKey(roomId)},
                 userId.toString(), Long.toString(clock.millis()));
         try {
             return json.readValue(encoded, Engagement.Snapshot.class);
         } catch (IOException e) {
             throw new IllegalStateException("Redis returned invalid engagement snapshot data", e);
         }
+    }
+
+    public List<Engagement.ProgressEvent> pendingProgress(UUID roomId) {
+        Map<String, String> pending = connection.sync().hgetall(progressOutboxKey(roomId));
+        return pending.values().stream().map(this::readProgressEvent).toList();
+    }
+
+    public void acknowledgeProgress(UUID roomId, List<Engagement.ProgressEvent> events) {
+        if (events.isEmpty()) return;
+        progressAck.execute(connection.sync(), ScriptOutputType.INTEGER,
+                new String[]{progressOutboxKey(roomId)}, events.stream().map(Engagement.ProgressEvent::eventId)
+                        .toArray(String[]::new));
     }
 
     private <T> ActionResult<T> runJson(LuaScript script, UUID roomId, UUID userId, UUID targetId,
@@ -214,10 +272,6 @@ public class EngagementRepository extends RedisRepository {
         List<String> result = execute(script, roomId, userId, targetId, action, data);
         Outcome outcome = parseOutcome(result);
         return new ActionResult<>(outcome, outcome == Outcome.SEATED ? seat(result) : null);
-    }
-
-    private Outcome outcome(LuaScript script, UUID roomId, UUID userId, UUID targetId, String action, Object data) {
-        return parseOutcome(execute(script, roomId, userId, targetId, action, data));
     }
 
     private List<String> execute(LuaScript script, UUID roomId, UUID userId, UUID targetId,
@@ -269,7 +323,15 @@ public class EngagementRepository extends RedisRepository {
                 invitesKey(roomId), queueKey(roomId), seatModesKey(roomId), stageInvitesKey(roomId),
                 stageInviteKey(roomId, targetId),
                 selfMuteKey(roomId), hostMuteKey(roomId),
-                inviteCooldownKey(roomId, targetId)};
+                inviteCooldownKey(roomId, targetId), gamificationKey(roomId), progressOutboxKey(roomId)};
+    }
+
+    private Engagement.ProgressEvent readProgressEvent(String value) {
+        try {
+            return json.readValue(value, Engagement.ProgressEvent.class);
+        } catch (IOException e) {
+            throw new IllegalStateException("Redis returned invalid engagement progress data", e);
+        }
     }
 
     private String write(Object value) {
@@ -294,6 +356,8 @@ public class EngagementRepository extends RedisRepository {
     private static String activityKey(UUID id) { return roomKey(id, "activity"); }
     private static String activityVotesKey(UUID id) { return roomKey(id, "activity-votes"); }
     private static String pollKey(UUID id) { return roomKey(id, "poll"); }
+    private static String gamificationKey(UUID id) { return roomKey(id, "gamification"); }
+    private static String progressOutboxKey(UUID id) { return roomKey(id, "progress-outbox"); }
     private static String invitesKey(UUID id) { return roomKey(id, "mic-invites"); }
     private static String inviteKeyPrefix(UUID id) { return roomKey(id, "mic-invite:"); }
     private static String inviteKey(UUID id, UUID user) { return roomKey(id, "mic-invite:" + user); }

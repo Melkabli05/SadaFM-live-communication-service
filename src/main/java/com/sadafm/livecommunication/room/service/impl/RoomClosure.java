@@ -5,6 +5,7 @@ import com.sadafm.livecommunication.media.integration.LiveKitGateway;
 import com.sadafm.livecommunication.presence.repository.LeaseRepository;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.event.VoiceRoomClosed;
+import com.sadafm.livecommunication.room.service.EngagementProgressService;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.stage.repository.PrunedTrackRepository;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
@@ -30,6 +31,7 @@ class RoomClosure {
     private final RoomFeed feed;
     private final StageRepository stage;
     private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
+    private final EngagementProgressService progress;
     private final PrunedTrackRepository prunedTracks;
     private final PresenceRepository presence;
     private final CommentRepository comments;
@@ -38,12 +40,14 @@ class RoomClosure {
 
     RoomClosure(@Named(TaskExecutors.VIRTUAL) ExecutorService background, RoomFeed feed, StageRepository stage,
                 com.sadafm.livecommunication.room.repository.EngagementRepository engagement,
-                PrunedTrackRepository prunedTracks, PresenceRepository presence, CommentRepository comments,
+                EngagementProgressService progress, PrunedTrackRepository prunedTracks,
+                PresenceRepository presence, CommentRepository comments,
                 LeaseRepository leases, LiveKitGateway gateway) {
         this.background = background;
         this.feed = feed;
         this.stage = stage;
         this.engagement = engagement;
+        this.progress = progress;
         this.prunedTracks = prunedTracks;
         this.presence = presence;
         this.comments = comments;
@@ -58,6 +62,7 @@ class RoomClosure {
 
     private void tidyUp(UUID roomId) {
         feed.closed(roomId);   // first: the hallways should hear it soonest
+        attempt(roomId, "persist engagement progress", () -> progress.flushRoom(roomId));
         attempt(roomId, "clear engagement state", () -> engagement.clear(roomId));
         attempt(roomId, "clear the stage", () -> stage.clear(roomId));
         attempt(roomId, "clear the pruned tracks", () -> prunedTracks.clear(roomId));
