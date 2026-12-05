@@ -29,6 +29,7 @@ if action == 'start' then
   local durationSeconds = optional(data.durationSeconds)
   if durationSeconds and user ~= host then return {'HOST_ONLY'} end
   if data.type == 'QUIZ_ROUND' and not durationSeconds then durationSeconds = 30 end
+  if data.type == 'WORD_CHALLENGE' and not durationSeconds then durationSeconds = 30 end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   closeWordRound()
@@ -83,6 +84,7 @@ if action == 'start' then
           totalCount=#chain.items + 1,
           categoryLabel=chain.categoryLabel
         }
+        if durationSeconds then activity.wordChain.durationSeconds = durationSeconds end
       end
     end
     if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
@@ -262,6 +264,8 @@ if action == 'word-next' then
   activity.revealed = nil
   activity.startedAt = now
   activity.endsAt = nil
+  local durationSeconds = optional(chain.durationSeconds)
+  if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
   chain.currentNumber = chain.currentNumber + 1
   return save()
 end
