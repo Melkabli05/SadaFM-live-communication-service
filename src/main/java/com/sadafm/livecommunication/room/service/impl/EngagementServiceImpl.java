@@ -52,9 +52,14 @@ class EngagementServiceImpl implements EngagementService {
                 && request.type() != Engagement.Mode.QUIZ_ROUND) {
             throw ProblemType.INVALID_INPUT.because("Duration can only be set for timed speaking activities");
         }
-        if (request.durationSeconds() != null
-                && (request.durationSeconds() < 60 || request.durationSeconds() > 300)) {
-            throw ProblemType.INVALID_INPUT.because("Activity duration must be between 60 and 300 seconds");
+        if (request.durationSeconds() != null) {
+            int minimumDurationSeconds = request.type() == Engagement.Mode.QUIZ_ROUND ? 15 : 60;
+            if (request.durationSeconds() < minimumDurationSeconds || request.durationSeconds() > 300) {
+                throw ProblemType.INVALID_INPUT.because(
+                        request.type() == Engagement.Mode.QUIZ_ROUND
+                                ? "Quiz question duration must be between 15 and 300 seconds"
+                                : "Activity duration must be between 60 and 300 seconds");
+            }
         }
 
         String prompt = TextSanitizer.cleanSingleLineWithinLimit(request.prompt(), 200);

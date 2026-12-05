@@ -26,7 +26,9 @@ local function closeWordRound()
 end
 if action == 'start' then
   if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
-  if optional(data.durationSeconds) and user ~= host then return {'HOST_ONLY'} end
+  local durationSeconds = optional(data.durationSeconds)
+  if durationSeconds and user ~= host then return {'HOST_ONLY'} end
+  if data.type == 'QUIZ_ROUND' and not durationSeconds then durationSeconds = 30 end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   closeWordRound()
@@ -64,7 +66,6 @@ if action == 'start' then
           totalCount=#chain.items + 1,
           categoryLabel=chain.categoryLabel
         }
-        local durationSeconds = optional(data.durationSeconds)
         if durationSeconds then activity.quizChain.durationSeconds = durationSeconds end
       end
     elseif data.type == 'WORD_CHALLENGE' then
@@ -84,7 +85,6 @@ if action == 'start' then
         }
       end
     end
-    local durationSeconds = optional(data.durationSeconds)
     if durationSeconds then activity.endsAt = now + durationSeconds * 1000 end
     if data.type == 'FINISH_SENTENCE' or data.type == 'HOT_SEAT' then activity.turn = 1 end
   end

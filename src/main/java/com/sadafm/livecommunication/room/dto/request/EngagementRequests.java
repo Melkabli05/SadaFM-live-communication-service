@@ -14,7 +14,7 @@ public final class EngagementRequests {
 
     @Serdeable public record Start(@NotNull Mode type, @Nullable @Size(max=200) String prompt,
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
-            @Nullable @Min(60) @Max(300) Integer durationSeconds,
+            @Nullable @Min(15) @Max(300) Integer durationSeconds,
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @Nullable @Min(0) @Max(2) Integer oddIndex,
             @Nullable @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
