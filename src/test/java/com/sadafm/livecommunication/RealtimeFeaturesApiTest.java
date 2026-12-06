@@ -437,6 +437,8 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> revealedActivity = (Map<String, Object>) revealUpdate.get("activity");
         assertEquals(3, revealedActivity.get("answerIndex"));
         assertEquals(List.of(0, 0, 0, 1), revealedActivity.get("counts"));
+        assertTrue(
+                ((Number) revealedActivity.get("quizReviewEndsAt")).longValue() > System.currentTimeMillis());
 
         var wordStarted = postJson(roomId, "/activity", "host", Map.of(
                 "type", "WORD_CHALLENGE", "prompt", "A vehicle that runs on rails.", "answerText", "train"));

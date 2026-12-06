@@ -363,7 +363,7 @@ elseif activity.type == 'TWO_TRUTHS' then
   activity.oddIndex = answerIndex
 end
 activity.revealed = true
-if activity.type == 'QUIZ_ROUND' and activity.quizChain and #activity.quizChain.queue > 0 then
+if activity.type == 'QUIZ_ROUND' then
   activity.quizReviewEndsAt = now + 4000
 end
 if guessable then
