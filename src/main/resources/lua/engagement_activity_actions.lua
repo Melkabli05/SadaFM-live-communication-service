@@ -11,6 +11,13 @@ local function save()
   redis.call('SET', activityKey, cjson.encode(activity), 'EX', ttl)
   return {'OK', cjson.encode(snapshot())}
 end
+local function saveGuess()
+  redis.call('SET', activityKey, cjson.encode(activity), 'EX', ttl)
+  return {'OK', cjson.encode({
+    revision=revision(), serverNow=now, activity=publicActivity(activity),
+    progressEvents=pendingProgressEvents()
+  })}
+end
 local function closeWordRound()
   if not activity or activity.type ~= 'WORD_CHALLENGE' or activity.revealed then return end
   local entries = redis.call('HGETALL', votes)
@@ -354,7 +361,7 @@ if action == 'guess' then
     activity.counts[index + 1] = tonumber(redis.call('HGET', votes, 'count:' .. index) or 0)
   end
   redis.call('EXPIRE', votes, ttl)
-  return save()
+  return saveGuess()
 end
 if not moderator and activity.authorId ~= user then return {'FORBIDDEN'} end
 if activity.type == 'WORD_CHALLENGE' then closeWordRound() end
