@@ -118,14 +118,17 @@ class EngagementServiceImpl implements EngagementService {
         if (request.type() == Engagement.Mode.TWO_TRUTHS && request.source() != null) {
             throw ProblemType.INVALID_INPUT.because("Two Truths does not accept this option");
         }
+        if (request.flagAssetId() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
+            throw ProblemType.INVALID_INPUT.because("Flag images are only available for quiz rounds");
+        }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
                 request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(), oddExplanation,
                 options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()),
-                sanitizeWordChain(request.wordChain()), request.source());
+                sanitizeWordChain(request.wordChain()), request.source(), sanitizeFlagAssetId(request.flagAssetId()));
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.oddExplanation(), safe.options(),
-                safe.answerIndex(), safe.answerText(), safe.quizChain(), safe.wordChain()));
+                safe.answerIndex(), safe.answerText(), safe.flagAssetId(), safe.quizChain(), safe.wordChain()));
         microphonePolicy.synchronize(
                 roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
@@ -325,7 +328,7 @@ class EngagementServiceImpl implements EngagementService {
         if (request == null) return null;
         String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
         if (categoryLabel == null || request.items() == null || request.items().isEmpty()
-                || request.items().size() > EngagementRequests.MAX_QUIZ_CHAIN_ITEMS) {
+                || request.items().size() > EngagementRequests.MAX_QUIZ_CHAIN_QUEUE_ITEMS) {
             throw ProblemType.INVALID_INPUT.because("Quiz chain details are invalid");
         }
         var items = request.items().stream().map(EngagementServiceImpl::sanitizeQuizItem).toList();
@@ -347,7 +350,16 @@ class EngagementServiceImpl implements EngagementService {
                 .distinct().count() != options.size()) {
             throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
         }
-        return new EngagementRequests.QuizItem(prompt, options, item.answerIndex());
+        return new EngagementRequests.QuizItem(
+                prompt, options, item.answerIndex(), sanitizeFlagAssetId(item.flagAssetId()));
+    }
+
+    private static String sanitizeFlagAssetId(String flagAssetId) {
+        if (flagAssetId == null) return null;
+        if (!flagAssetId.matches("flag-(00[1-9]|0[1-9][0-9]|100)")) {
+            throw ProblemType.INVALID_INPUT.because("Quiz flag image is invalid");
+        }
+        return flagAssetId;
     }
 
     private static EngagementRequests.WordChain sanitizeWordChain(EngagementRequests.WordChain request) {

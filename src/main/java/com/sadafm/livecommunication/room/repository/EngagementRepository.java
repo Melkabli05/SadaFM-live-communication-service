@@ -78,7 +78,7 @@ public class EngagementRepository extends RedisRepository {
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
                                                  UUID speakerUserId, Integer durationSeconds, List<String> statements,
                                                  Integer oddIndex, String oddExplanation, List<String> options, Integer answerIndex,
-                                                 String answerText, EngagementRequests.QuizChain quizChain,
+                                                 String answerText, String flagAssetId, EngagementRequests.QuizChain quizChain,
                                                  EngagementRequests.WordChain wordChain) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", UUID.randomUUID().toString());
@@ -92,6 +92,7 @@ public class EngagementRepository extends RedisRepository {
         data.put("options", options);
         data.put("answerIndex", answerIndex);
         data.put("answerText", answerText);
+        data.put("flagAssetId", flagAssetId);
         data.put("answerNormalized", answerText == null ? null : WordGuessNormalizer.normalize(answerText));
         data.put("wordHintMasks", answerText == null ? null : WordGuessNormalizer.hintMasks(answerText));
         data.put("quizChain", quizChain);

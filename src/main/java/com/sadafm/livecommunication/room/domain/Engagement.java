@@ -22,7 +22,8 @@ public final class Engagement {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Activity(UUID id, Mode type, UUID authorId, long startedAt, @Nullable Long endsAt,
                            @Nullable Long quizReviewEndsAt,
-                           @Nullable String prompt, @Nullable List<String> statements, @Nullable UUID speakerUserId,
+                           @Nullable String prompt, @Nullable String flagAssetId,
+                           @Nullable List<String> statements, @Nullable UUID speakerUserId,
                            @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable String oddExplanation,
                            @Nullable List<Integer> counts,
                            @Nullable List<String> options, @Nullable Integer answerIndex,

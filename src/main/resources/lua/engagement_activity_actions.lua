@@ -50,6 +50,7 @@ if action == 'start' then
     end
   else
     activity.prompt = data.prompt
+    activity.flagAssetId = optional(data.flagAssetId)
     if data.type == 'FINISH_SENTENCE' then
       activity.storyLines = {}
       activity.storyContributors = {}
@@ -240,6 +241,7 @@ if action == 'quiz-next' then
   activity.id = data.nextId
   activity.authorId = user
   activity.prompt = nextQuiz.prompt
+  activity.flagAssetId = optional(nextQuiz.flagAssetId)
   activity.options = nextQuiz.options
   activity.answerIndex = nil
   activity.counts = nil

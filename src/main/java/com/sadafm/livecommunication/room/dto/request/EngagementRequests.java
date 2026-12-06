@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.UUID;
 
 public final class EngagementRequests {
-    public static final int MAX_QUIZ_CHAIN_ROUNDS = 15;
-    public static final int MAX_QUIZ_CHAIN_ITEMS = MAX_QUIZ_CHAIN_ROUNDS - 1;
+    public static final int MAX_QUIZ_CHAIN_ROUNDS = 20;
+    public static final int MAX_QUIZ_CHAIN_QUEUE_ITEMS = MAX_QUIZ_CHAIN_ROUNDS - 1;
 
     private EngagementRequests() {}
 
@@ -24,12 +24,18 @@ public final class EngagementRequests {
             @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Size(max=120) String answerText,
             @Nullable @Valid QuizChain quizChain,
             @Nullable @Valid WordChain wordChain,
-            @Nullable @Valid SourceReference source) {}
+            @Nullable @Valid SourceReference source,
+            @Nullable @Pattern(regexp="flag-(00[1-9]|0[1-9][0-9]|100)") String flagAssetId) {}
     @Serdeable public record QuizChain(@NotBlank @Size(max=80) String categoryLabel,
-            @NotNull @Size(min=1,max=MAX_QUIZ_CHAIN_ITEMS) List<@NotNull @Valid QuizItem> items) {}
+            @NotNull @Size(min=1,max=MAX_QUIZ_CHAIN_QUEUE_ITEMS) List<@NotNull @Valid QuizItem> items) {}
     @Serdeable public record QuizItem(@NotBlank @Size(max=200) String prompt,
             @NotNull @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
-            @NotNull @Min(0) @Max(3) Integer answerIndex) {}
+            @NotNull @Min(0) @Max(3) Integer answerIndex,
+            @Nullable @Pattern(regexp="flag-(00[1-9]|0[1-9][0-9]|100)") String flagAssetId) {
+        public QuizItem(String prompt, List<String> options, Integer answerIndex) {
+            this(prompt, options, answerIndex, null);
+        }
+    }
     @Serdeable public record WordChain(@NotBlank @Size(max=80) String categoryLabel,
             @NotNull @Size(min=1,max=9) List<@NotNull @Valid WordItem> items) {}
     @Serdeable public record WordItem(@NotBlank @Size(max=200) String prompt,
