@@ -394,6 +394,8 @@ class EngagementServiceImpl implements EngagementService {
             case TOO_FAST, MIC_INVITE_TOO_FAST -> ProblemType.MIC_INVITE_TOO_FAST.because(
                     "This listener has already received a mic invite recently");
             case POLL_TOO_FAST -> ProblemType.POLL_VOTE_TOO_FAST.because("Wait a moment before voting again");
+            case CHOICE_TOO_FAST -> ProblemType.ACTIVITY_VOTE_TOO_FAST.because(
+                    "Wait a moment before changing your answer");
             case GUESS_TOO_FAST -> ProblemType.COMMENTING_TOO_FAST.because("Wait before sending another word guess");
             case ROUND_CHANGED -> ProblemType.ACTIVITY_NOT_FOUND.because("The activity has changed or ended");
             case NO_INVITE -> ProblemType.MIC_INVITE_NOT_FOUND.because("The mic invite has expired");

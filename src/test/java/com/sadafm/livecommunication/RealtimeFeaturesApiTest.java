@@ -292,6 +292,112 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
 
     @Test
     @SuppressWarnings("unchecked")
+    void hotSeatPointsRequireTheCurrentSpeakerToFinishTheirOwnTurn() {
+        String roomId = createRoom("host", "Fair Hot Seat", 4);
+        join(roomId, "host");
+        seatSpeaker(roomId, "alice");
+        seatSpeaker(roomId, "bob");
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "HOT_SEAT",
+                "prompt", "What is a tiny thing you take seriously?",
+                "speakerUserId", id("alice").toString()));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> activity = (Map<String, Object>) startedUpdate.get("activity");
+        String activityId = (String) activity.get("id");
+
+        var skipped = postJson(roomId, "/activity/next-turn", "host", Map.of(
+                "id", activityId,
+                "speakerUserId", id("bob").toString()));
+        Map<String, Object> skippedUpdate = (Map<String, Object>) skipped.body();
+        Map<String, Object> skippedGamification = (Map<String, Object>) skippedUpdate.get("gamification");
+        List<Map<String, Object>> skippedPlayers = (List<Map<String, Object>>) skippedGamification.get("players");
+        Map<String, Object> aliceAfterSkip = skippedPlayers.stream()
+                .filter(player -> id("alice").toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
+        assertEquals(0, aliceAfterSkip.get("points"));
+        assertEquals(0, aliceAfterSkip.get("hotSeatTurnsCount"));
+
+        var completed = postJson(roomId, "/activity/next-turn", "bob", Map.of("id", activityId));
+        Map<String, Object> completedUpdate = (Map<String, Object>) completed.body();
+        Map<String, Object> completedGamification = (Map<String, Object>) completedUpdate.get("gamification");
+        List<Map<String, Object>> completedPlayers = (List<Map<String, Object>>) completedGamification.get("players");
+        Map<String, Object> bobAfterFinish = completedPlayers.stream()
+                .filter(player -> id("bob").toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
+        assertEquals(20, bobAfterFinish.get("points"));
+        assertEquals(1, bobAfterFinish.get("hotSeatTurnsCount"));
+
+        String timedRoomId = createRoom("host", "Timed Hot Seat", 3);
+        join(timedRoomId, "host");
+        seatSpeaker(timedRoomId, "alice");
+        var timedStart = postJson(timedRoomId, "/activity", "host", Map.of(
+                "type", "HOT_SEAT",
+                "prompt", "What is worth doing slowly?",
+                "speakerUserId", id("alice").toString(),
+                "durationSeconds", 60));
+        Map<String, Object> timedStartUpdate = (Map<String, Object>) timedStart.body();
+        Map<String, Object> timedActivity = (Map<String, Object>) timedStartUpdate.get("activity");
+        String activityKey = RedisRepository.roomKey(uuid(timedRoomId), "activity");
+        String storedActivity = redis.sync().get(activityKey);
+        String expiredActivity = storedActivity.replaceFirst("\"endsAt\":\\d+", "\"endsAt\":0");
+        assertNotEquals(storedActivity, expiredActivity);
+        redis.sync().set(activityKey, expiredActivity);
+
+        var autoAdvanced = postJson(timedRoomId, "/activity/next-turn", "host", Map.of(
+                "id", timedActivity.get("id"),
+                "speakerUserId", id("host").toString()));
+        Map<String, Object> autoAdvanceUpdate = (Map<String, Object>) autoAdvanced.body();
+        Map<String, Object> autoAdvanceGamification = (Map<String, Object>) autoAdvanceUpdate.get("gamification");
+        List<Map<String, Object>> autoAdvancePlayers = (List<Map<String, Object>>) autoAdvanceGamification.get("players");
+        Map<String, Object> aliceAfterTimedTurn = autoAdvancePlayers.stream()
+                .filter(player -> id("alice").toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
+        assertEquals(20, aliceAfterTimedTurn.get("points"));
+        assertEquals(1, aliceAfterTimedTurn.get("hotSeatTurnsCount"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void storyLinesGiveEqualParticipationPointsRegardlessOfLengthOrTwistWords() {
+        String roomId = createRoom("host", "Fair Story Chain", 4);
+        join(roomId, "host");
+        seatSpeaker(roomId, "alice");
+        seatSpeaker(roomId, "bob");
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "FINISH_SENTENCE",
+                "stem", "The train stopped in the middle of nowhere because…",
+                "speakerUserId", id("alice").toString()));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> activity = (Map<String, Object>) startedUpdate.get("activity");
+        String activityId = (String) activity.get("id");
+
+        var firstLine = postJson(roomId, "/activity/story-line", "alice", Map.of("text", "Fair enough."));
+        Map<String, Object> firstUpdate = (Map<String, Object>) firstLine.body();
+        Map<String, Object> firstGamification = (Map<String, Object>) firstUpdate.get("gamification");
+        List<Map<String, Object>> firstPlayers = (List<Map<String, Object>>) firstGamification.get("players");
+        Map<String, Object> aliceStats = firstPlayers.stream()
+                .filter(player -> id("alice").toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
+        assertEquals(20, aliceStats.get("storyPoints"));
+
+        postJson(roomId, "/activity/next-turn", "host", Map.of(
+                "id", activityId,
+                "speakerUserId", id("bob").toString()));
+        var secondLine = postJson(roomId, "/activity/story-line", "bob", Map.of(
+                "text", "Suddenly, the quietest passenger stood up, offered everyone a map, and explained that the next station was actually a tiny library hidden below the river."));
+        Map<String, Object> secondUpdate = (Map<String, Object>) secondLine.body();
+        Map<String, Object> secondGamification = (Map<String, Object>) secondUpdate.get("gamification");
+        List<Map<String, Object>> secondPlayers = (List<Map<String, Object>>) secondGamification.get("players");
+        Map<String, Object> bobStats = secondPlayers.stream()
+                .filter(player -> id("bob").toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
+        assertEquals(20, bobStats.get("storyPoints"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void quizAndWordAnswersStayPrivateUntilTheHostRevealsThem() {
         String roomId = createRoom("host", "Quick quiz", 3);
         join(roomId, "host");
@@ -349,6 +455,58 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> wordRevealUpdate = (Map<String, Object>) wordReveal.body();
         Map<String, Object> revealedWordActivity = (Map<String, Object>) wordRevealUpdate.get("activity");
         assertEquals("train", revealedWordActivity.get("answerText"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void wordClueRanksMultipleSolversAndKeepsTheAnswerHiddenUntilReveal() throws InterruptedException {
+        String roomId = createRoom("host", "Word clue race", 4);
+        join(roomId, "host");
+        join(roomId, "alice");
+        join(roomId, "bob");
+        join(roomId, "chadia");
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "WORD_CHALLENGE",
+                "prompt", "A vehicle that runs on rails.",
+                "answerText", "train"));
+        Map<String, Object> startedUpdate = (Map<String, Object>) started.body();
+        Map<String, Object> startedActivity = (Map<String, Object>) startedUpdate.get("activity");
+        String activityId = (String) startedActivity.get("id");
+
+        var firstSolve = postJson(roomId, "/activity/word-guess", "alice", Map.of("guess", "train"));
+        Map<String, Object> firstUpdate = (Map<String, Object>) firstSolve.body();
+        Map<String, Object> firstActivity = (Map<String, Object>) firstUpdate.get("activity");
+        assertFalse(firstActivity.containsKey("answerText"));
+        assertEquals(100, wordPlayer(firstUpdate, "alice").get("wordPoints"));
+
+        var secondSolve = postJson(roomId, "/activity/word-guess", "bob", Map.of("guess", "train"));
+        Map<String, Object> secondUpdate = (Map<String, Object>) secondSolve.body();
+        assertFalse(((Map<String, Object>) secondUpdate.get("activity")).containsKey("answerText"));
+        assertEquals(75, wordPlayer(secondUpdate, "bob").get("wordPoints"));
+
+        var thirdSolve = postJson(roomId, "/activity/word-guess", "chadia", Map.of("guess", "train"));
+        Map<String, Object> thirdUpdate = (Map<String, Object>) thirdSolve.body();
+        assertEquals(55, wordPlayer(thirdUpdate, "chadia").get("wordPoints"));
+
+        Thread.sleep(1_600);
+        var duplicateSolve = postJson(roomId, "/activity/word-guess", "alice", Map.of("guess", "train"));
+        Map<String, Object> duplicateUpdate = (Map<String, Object>) duplicateSolve.body();
+        assertEquals(100, wordPlayer(duplicateUpdate, "alice").get("wordPoints"));
+
+        var revealed = postJson(roomId, "/activity/reveal", "host", Map.of("id", activityId));
+        Map<String, Object> revealUpdate = (Map<String, Object>) revealed.body();
+        assertEquals("train", ((Map<String, Object>) revealUpdate.get("activity")).get("answerText"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> wordPlayer(Object update, String user) {
+        Map<String, Object> response = (Map<String, Object>) update;
+        Map<String, Object> gamification = (Map<String, Object>) response.get("gamification");
+        List<Map<String, Object>> players = (List<Map<String, Object>>) gamification.get("players");
+        return players.stream()
+                .filter(player -> id(user).toString().equals(player.get("userId")))
+                .findFirst().orElseThrow();
     }
 
     @Test

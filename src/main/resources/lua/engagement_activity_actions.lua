@@ -127,7 +127,7 @@ if action == 'story-line' then
       or string.find(lower, 'suddenly', 1, true) or string.find(lower, 'meanwhile', 1, true)
       or string.find(lower, 'instead', 1, true) or string.find(lower, 'unfortunately', 1, true)
       or string.find(lower, 'fortunately', 1, true)
-  local points = words == 1 and 10 or (20 + (words >= 7 and 10 or 0) + (usedTwist and 15 or 0))
+  local points = 20
   activity.storyLines = activity.storyLines or {}
   if #activity.storyLines >= 12 then table.remove(activity.storyLines, 1) end
   table.insert(activity.storyLines, {
@@ -177,15 +177,12 @@ if action == 'word-guess' then
   if isCorrect then
     local previousRank = redis.call('HGET', votes, 'solver:' .. user)
     if previousRank then
-      rank = tonumber(previousRank)
-    else
-      rank = tonumber(redis.call('HINCRBY', votes, 'solverCount', 1))
-      redis.call('HSET', votes, 'solver:' .. user, rank)
+      return save()
     end
+    rank = tonumber(redis.call('HINCRBY', votes, 'solverCount', 1))
+    redis.call('HSET', votes, 'solver:' .. user, rank)
     points = math.max(20, (rank == 1 and 100 or rank == 2 and 75 or rank == 3 and 55 or 40) - math.min(35, (activity.revealedLettersCount or 0) * 10))
     result = 'solved'
-    closeWordRound()
-    activity.revealed = true
     local stats = player(user)
     stats.points = stats.points + points
     stats.wordPoints = stats.wordPoints + points
@@ -295,14 +292,17 @@ if action == 'next' then
   end
   if activity.type == 'HOT_SEAT' then
     local completedSpeaker = optional(activity.speakerUserId) or optional(activity.authorId) or host
-    local stats = player(completedSpeaker)
-    stats.points = stats.points + 20
-    stats.hotSeatTurnsCount = stats.hotSeatTurnsCount + 1
-    savePlayer(stats)
-    table.insert(progressEvents, {
-      eventId=activity.id .. ':' .. tostring(activity.turn or 0), userId=completedSpeaker,
-      activityId=activity.id, kind='HOT_SEAT_TURN', correct=true, points=20, createdAt=now
-    })
+    local turnExpired = activity.endsAt and now >= activity.endsAt
+    if completedSpeaker == user or turnExpired then
+      local stats = player(completedSpeaker)
+      stats.points = stats.points + 20
+      stats.hotSeatTurnsCount = stats.hotSeatTurnsCount + 1
+      savePlayer(stats)
+      table.insert(progressEvents, {
+        eventId=activity.id .. ':' .. tostring(activity.turn or 0), userId=completedSpeaker,
+        activityId=activity.id, kind='HOT_SEAT_TURN', correct=true, points=20, createdAt=now
+      })
+    end
   end
   activity.turn = (activity.turn or 0) + 1
   activity.speakerUserId = speaker
@@ -338,6 +338,11 @@ if action == 'guess' then
   local previous = redis.call('HGET', votes, user)
   local choiceKey = tostring(choice)
   if previous ~= choiceKey then
+    local rateA = tonumber(redis.call('HGET', votes, 'rateA:' .. user) or 0)
+    local rateB = tonumber(redis.call('HGET', votes, 'rateB:' .. user) or 0)
+    if now - rateA < 3000 and now - rateB < 3000 then return {'CHOICE_TOO_FAST'} end
+    if rateA < rateB then rateA = now else rateB = now end
+    redis.call('HSET', votes, 'rateA:' .. user, rateA, 'rateB:' .. user, rateB)
     if previous then redis.call('HINCRBY', votes, 'count:' .. previous, -1) end
     redis.call('HINCRBY', votes, 'count:' .. choiceKey, 1)
     redis.call('HSET', votes, user, choiceKey, 'at:' .. user, now)
@@ -374,7 +379,8 @@ if guessable then
   local correctVotes = 0
   for index = 1, #entries, 2 do
     local key = entries[index]
-    if key ~= 'answer' and not string.match(key, '^count:') and not string.match(key, '^at:') then
+    if key ~= 'answer' and not string.match(key, '^count:') and not string.match(key, '^at:')
+        and not string.match(key, '^rate[AB]:') then
       local choice = tonumber(entries[index + 1])
       if choice then
         totalVotes = totalVotes + 1
