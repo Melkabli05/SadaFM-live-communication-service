@@ -245,6 +245,8 @@ if action == 'quiz-next' then
   activity.options = nextQuiz.options
   activity.answerIndex = nil
   activity.counts = nil
+  activity.outcomes = nil
+  activity.roundSummary = nil
   activity.revealed = nil
   activity.quizReviewEndsAt = nil
   activity.startedAt = now
