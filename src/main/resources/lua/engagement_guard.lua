@@ -28,7 +28,8 @@ local function newPlayer(id)
     userId=id, points=0, quizPoints=0, quizCorrectCount=0, quizStreak=0, quizBestStreak=0,
     truthsPoints=0, truthsSpottedCount=0, truthsStreak=0, truthsBluffWinsCount=0,
     pollsVotedCount=0, storyPoints=0, storyLinesCount=0, hotSeatTurnsCount=0,
-    wordPoints=0, wordSolvesCount=0, wordStreak=0, wordBestStreak=0
+    wordPoints=0, wordSolvesCount=0, wordStreak=0, wordBestStreak=0,
+    quizRoundsPlayed=0, truthsRoundsPlayed=0, wordChallengesPlayed=0
   }
 end
 
@@ -37,6 +38,9 @@ local function player(id)
   local value = encoded and cjson.decode(encoded) or newPlayer(id)
   value.wordStreak = value.wordStreak or 0
   value.wordBestStreak = value.wordBestStreak or 0
+  value.quizRoundsPlayed = value.quizRoundsPlayed or 0
+  value.truthsRoundsPlayed = value.truthsRoundsPlayed or 0
+  value.wordChallengesPlayed = value.wordChallengesPlayed or 0
   return value
 end
 
@@ -52,6 +56,9 @@ local function roomGamification()
     local value = cjson.decode(stored[index + 1])
     value.wordStreak = value.wordStreak or 0
     value.wordBestStreak = value.wordBestStreak or 0
+    value.quizRoundsPlayed = value.quizRoundsPlayed or 0
+    value.truthsRoundsPlayed = value.truthsRoundsPlayed or 0
+    value.wordChallengesPlayed = value.wordChallengesPlayed or 0
     table.insert(players, value)
   end
   table.sort(players, function(left, right)
@@ -144,6 +151,7 @@ local function publicActivity(activity)
   end
   if visible.type == 'TWO_TRUTHS' then
     if not visible.revealed then visible.oddIndex = nil end
+    if not visible.revealed then visible.oddExplanation = nil end
     visible.revealed = nil
   elseif visible.type == 'QUIZ_ROUND' then
     if not visible.revealed then visible.answerIndex = nil end
@@ -152,6 +160,10 @@ local function publicActivity(activity)
     if not visible.revealed then visible.answerText = nil end
     visible.answerNormalized = nil
     visible.wordHintMasks = nil
+  end
+  for _, guess in ipairs(visible.wordGuesses or {}) do
+    guess.text = nil
+    guess.author = nil
   end
   if not revealed then visible.outcomes = nil end
   visible.revealed = nil

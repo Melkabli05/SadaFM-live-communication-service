@@ -16,7 +16,7 @@ public final class EngagementRequests {
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
             @Nullable @Min(15) @Max(300) Integer durationSeconds,
             @Nullable @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
-            @Nullable @Min(0) @Max(2) Integer oddIndex,
+            @Nullable @Min(0) @Max(2) Integer oddIndex, @Nullable @Size(max=240) String oddExplanation,
             @Nullable @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
             @Nullable @Min(0) @Max(3) Integer answerIndex, @Nullable @Size(max=120) String answerText,
             @Nullable @Valid QuizChain quizChain,
@@ -38,7 +38,8 @@ public final class EngagementRequests {
     @Serdeable public record QuizChainAction(@NotNull UUID id) {}
     @Serdeable public record StoryLine(@NotBlank @Size(max=300) String text) {}
     @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
-            @NotNull @Min(0) @Max(2) Integer oddIndex) {}
+            @NotNull @Min(0) @Max(2) Integer oddIndex, @Nullable @Size(max=240) String oddExplanation) {}
+    @Serdeable public record WordGuess(@NotBlank @Size(max=120) String guess) {}
     @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(3) Integer choice) {}
     @Serdeable public record OpenPoll(@NotBlank @Size(max=140) String question,
             @NotBlank @Size(max=60) String optionA, @NotBlank @Size(max=60) String optionB) {}

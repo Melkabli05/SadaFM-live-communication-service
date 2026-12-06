@@ -51,6 +51,7 @@ local function publicActivity(value)
   end
   if value.type == 'TWO_TRUTHS' then
     if not value.revealed then value.oddIndex = nil end
+    if not value.revealed then value.oddExplanation = nil end
     value.revealed = nil
   elseif value.type == 'QUIZ_ROUND' then
     if not value.revealed then value.answerIndex = nil end
@@ -59,6 +60,10 @@ local function publicActivity(value)
     if not value.revealed then value.answerText = nil end
     value.answerNormalized = nil
     value.wordHintMasks = nil
+  end
+  for _, guess in ipairs(value.wordGuesses or {}) do
+    guess.text = nil
+    guess.author = nil
   end
   if not revealed then value.outcomes = nil end
   value.revealed = nil
@@ -74,6 +79,9 @@ for index = 1, #storedGamification, 2 do
   local value = cjson.decode(storedGamification[index + 1])
   value.wordStreak = value.wordStreak or 0
   value.wordBestStreak = value.wordBestStreak or 0
+  value.quizRoundsPlayed = value.quizRoundsPlayed or 0
+  value.truthsRoundsPlayed = value.truthsRoundsPlayed or 0
+  value.wordChallengesPlayed = value.wordChallengesPlayed or 0
   table.insert(players, value)
 end
 table.sort(players, function(left, right)

@@ -21,8 +21,10 @@ public final class Engagement {
     @Serdeable
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Activity(UUID id, Mode type, UUID authorId, long startedAt, @Nullable Long endsAt,
+                           @Nullable Long quizReviewEndsAt,
                            @Nullable String prompt, @Nullable List<String> statements, @Nullable UUID speakerUserId,
-                           @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable List<Integer> counts,
+                           @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable String oddExplanation,
+                           @Nullable List<Integer> counts,
                            @Nullable List<String> options, @Nullable Integer answerIndex,
                            @Nullable String answerText, @Nullable QuizChainProgress quizChain,
                            @Nullable List<PlayerOutcome> outcomes, @Nullable List<StoryLine> storyLines,
@@ -58,7 +60,7 @@ public final class Engagement {
                             long createdAt) {}
 
     @Serdeable
-    public record WordGuess(UUID id, UUID userId, String author, String text, String result,
+    public record WordGuess(UUID id, UUID userId, @Nullable String author, @Nullable String text, String result,
                             @Nullable Integer rank, @Nullable Integer points,
                             @Nullable Double elapsedSeconds, long createdAt) {}
 
@@ -67,7 +69,8 @@ public final class Engagement {
                               int quizBestStreak, int truthsPoints, int truthsSpottedCount, int truthsStreak,
                               int truthsBluffWinsCount, int pollsVotedCount, int storyPoints, int storyLinesCount,
                               int hotSeatTurnsCount, int wordPoints, int wordSolvesCount,
-                              int wordStreak, int wordBestStreak, @Nullable Double wordFastestSolveSec) {}
+                              int wordStreak, int wordBestStreak, @Nullable Double wordFastestSolveSec,
+                              int quizRoundsPlayed, int truthsRoundsPlayed, int wordChallengesPlayed) {}
 
     @Serdeable
     public record LeaderboardEntry(UUID userId, int rank, int points) {}

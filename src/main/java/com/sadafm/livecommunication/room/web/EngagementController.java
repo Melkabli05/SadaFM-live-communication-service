@@ -83,6 +83,12 @@ class EngagementController {
         return engagement.revealWordHint(roomId, userId, request.id());
     }
 
+    @Post("/word-guess")
+    Engagement.Update recordWordGuess(UUID roomId, @CurrentUser UUID userId,
+                                      @Body @Valid EngagementRequests.WordGuess request) {
+        return engagement.recordWordGuess(roomId, userId, request);
+    }
+
     @Post("/story-line")
     Engagement.Update recordStoryLine(UUID roomId, @CurrentUser UUID userId,
                                       @Body @Valid EngagementRequests.StoryLine request) {

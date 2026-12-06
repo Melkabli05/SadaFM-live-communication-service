@@ -77,7 +77,7 @@ public class EngagementRepository extends RedisRepository {
 
     public ActionResult<Engagement.Update> start(UUID roomId, UUID userId, Engagement.Mode type, String prompt, String stem,
                                                  UUID speakerUserId, Integer durationSeconds, List<String> statements,
-                                                 Integer oddIndex, List<String> options, Integer answerIndex,
+                                                 Integer oddIndex, String oddExplanation, List<String> options, Integer answerIndex,
                                                  String answerText, EngagementRequests.QuizChain quizChain,
                                                  EngagementRequests.WordChain wordChain) {
         var data = new LinkedHashMap<String,Object>();
@@ -88,6 +88,7 @@ public class EngagementRepository extends RedisRepository {
         data.put("speakerUserId", string(speakerUserId));
         data.put("statements", statements);
         data.put("oddIndex", oddIndex);
+        data.put("oddExplanation", oddExplanation);
         data.put("options", options);
         data.put("answerIndex", answerIndex);
         data.put("answerText", answerText);
@@ -153,9 +154,11 @@ public class EngagementRepository extends RedisRepository {
         return runJson(activity, roomId, userId, userId, action, data, Engagement.Update.class);
     }
 
-    public ActionResult<Engagement.Update> submit(UUID roomId, UUID userId, UUID id, List<String> statements, Integer oddIndex) {
+    public ActionResult<Engagement.Update> submit(UUID roomId, UUID userId, UUID id, List<String> statements,
+                                                 Integer oddIndex, String oddExplanation) {
         return runJson(activity, roomId, userId, userId, "submit", data(
-                "id", id.toString(), "statements", statements, "oddIndex", oddIndex), Engagement.Update.class);
+                "id", id.toString(), "statements", statements, "oddIndex", oddIndex,
+                "oddExplanation", oddExplanation), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> guess(UUID roomId, UUID userId, UUID id, Integer choice) {

@@ -72,6 +72,7 @@ class EngagementServiceImpl implements EngagementService {
                 .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
                 .toList();
         String answerText = TextSanitizer.cleanSingleLineWithinLimit(request.answerText(), 120);
+        String oddExplanation = TextSanitizer.cleanSingleLineWithinLimit(request.oddExplanation(), 240);
 
         if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
             throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");
@@ -83,7 +84,7 @@ class EngagementServiceImpl implements EngagementService {
             throw ProblemType.INVALID_INPUT.because("Statements and odd index must be sent together");
         }
         if (request.type() != Engagement.Mode.TWO_TRUTHS
-                && (request.statements() != null || request.oddIndex() != null)) {
+                && (request.statements() != null || request.oddIndex() != null || request.oddExplanation() != null)) {
             throw ProblemType.INVALID_INPUT.because("Statements and odd index are only available for Two truths");
         }
         if (request.type() == Engagement.Mode.TWO_TRUTHS && statements != null
@@ -118,12 +119,12 @@ class EngagementServiceImpl implements EngagementService {
             throw ProblemType.INVALID_INPUT.because("Two Truths does not accept this option");
         }
         EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
-                request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(),
+                request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(), oddExplanation,
                 options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()),
                 sanitizeWordChain(request.wordChain()), request.source());
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
-                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.options(),
+                safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.oddExplanation(), safe.options(),
                 safe.answerIndex(), safe.answerText(), safe.quizChain(), safe.wordChain()));
         microphonePolicy.synchronize(
                 roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
@@ -192,14 +193,12 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     @Override
-    public boolean recordWordGuess(UUID roomId, UUID userId, String guess) {
-        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(guess, 120);
-        if (cleaned == null) return false;
-        ActionResult<Engagement.Update> result = engagement.recordWordGuess(roomId, userId, cleaned, userId.toString());
-        if (result.outcome() == Outcome.ROUND_CHANGED || result.outcome() == Outcome.GUESS_TOO_FAST) return false;
-        Engagement.Update update = requireValue(result);
+    public Engagement.Update recordWordGuess(UUID roomId, UUID userId, EngagementRequests.WordGuess request) {
+        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(request.guess(), 120);
+        if (cleaned == null) throw ProblemType.INVALID_INPUT.because("A word guess cannot be empty");
+        Engagement.Update update = requireValue(engagement.recordWordGuess(roomId, userId, cleaned, userId.toString()));
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
-        return true;
+        return update;
     }
 
     @Override
@@ -216,7 +215,9 @@ class EngagementServiceImpl implements EngagementService {
         if (statements.stream().anyMatch(Objects::isNull)) {
             throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
         }
-        Engagement.Update update = requireValue(engagement.submit(roomId, userId, request.id(), statements, request.oddIndex()));
+        String explanation = TextSanitizer.cleanSingleLineWithinLimit(request.oddExplanation(), 240);
+        Engagement.Update update = requireValue(engagement.submit(roomId, userId, request.id(), statements,
+                request.oddIndex(), explanation));
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }

@@ -15,7 +15,7 @@ public interface EngagementService {
     Engagement.Update advanceWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update stopWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update recordStoryLine(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String text);
-    boolean recordWordGuess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String guess);
+    Engagement.Update recordWordGuess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.WordGuess request);
     Engagement.Update revealWordHint(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId);
     Engagement.Update submit(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Statements request);
     Engagement.Update guess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Guess request);

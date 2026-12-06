@@ -43,6 +43,7 @@ if action == 'start' then
   activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
   if data.type == 'TWO_TRUTHS' then
     activity.statements = optional(data.statements)
+    activity.oddExplanation = optional(data.oddExplanation)
     if activity.statements then
       redis.call('HSET', votes, 'answer', data.oddIndex)
       redis.call('EXPIRE', votes, ttl)
@@ -95,6 +96,9 @@ end
 if action == 'next' and activity and activity.type == 'HOT_SEAT' then
   local currentSpeaker = optional(activity.speakerUserId) or optional(activity.authorId) or host
   if not moderator and currentSpeaker ~= user then return {'TURN_LOCKED'} end
+  if optional(data.speakerUserId) and not moderator then return {'FORBIDDEN'} end
+elseif action == 'next' and activity and activity.type == 'FINISH_SENTENCE' then
+  if not moderator and (activity.speakerUserId ~= user or not seated(user)) then return {'TURN_LOCKED'} end
   if optional(data.speakerUserId) and not moderator then return {'FORBIDDEN'} end
 elseif action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then
   if action ~= 'story-line' and action ~= 'word-guess' then return {'FORBIDDEN'} end
@@ -159,6 +163,12 @@ if action == 'word-guess' then
   local previousAttempt = redis.call('HGET', votes, 'guessAt:' .. user)
   if previousAttempt and now - tonumber(previousAttempt) < 1500 then return {'GUESS_TOO_FAST'} end
   redis.call('HSET', votes, 'guessAt:' .. user, now)
+  if not redis.call('HGET', votes, 'played:' .. user) then
+    redis.call('HSET', votes, 'played:' .. user, '1')
+    local stats = player(user)
+    stats.wordChallengesPlayed = stats.wordChallengesPlayed + 1
+    savePlayer(stats)
+  end
   local isCorrect = guess == tostring(activity.answerNormalized or '')
   local rank = nil
   local points = nil
@@ -196,6 +206,7 @@ if action == 'word-guess' then
     id=data.guessId, userId=user, author=data.author, text=guessText, result=result,
     rank=rank, points=points, elapsedSeconds=isCorrect and elapsedSeconds or nil, createdAt=now
   })
+  redis.call('EXPIRE', votes, ttl)
   return save()
 end
 if action == 'word-hint' then
@@ -212,6 +223,7 @@ end
 if action == 'quiz-stop' then
   if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain then return {'ROUND_CHANGED'} end
   activity.quizChain = nil
+  activity.quizReviewEndsAt = nil
   return save()
 end
 if action == 'word-stop' then
@@ -235,6 +247,7 @@ if action == 'quiz-next' then
   activity.answerIndex = nil
   activity.counts = nil
   activity.revealed = nil
+  activity.quizReviewEndsAt = nil
   activity.startedAt = now
   activity.endsAt = nil
   local durationSeconds = optional(chain.durationSeconds)
@@ -309,6 +322,7 @@ if action == 'submit' then
   if activity.statements then return {'ROUND_CHANGED'} end
   activity.authorId = user
   activity.statements = data.statements
+  activity.oddExplanation = optional(data.oddExplanation)
   redis.call('HSET', votes, 'answer', data.oddIndex)
   redis.call('EXPIRE', votes, ttl)
   return save()
@@ -344,6 +358,9 @@ elseif activity.type == 'TWO_TRUTHS' then
   activity.oddIndex = answerIndex
 end
 activity.revealed = true
+if activity.type == 'QUIZ_ROUND' and activity.quizChain and #activity.quizChain.queue > 0 then
+  activity.quizReviewEndsAt = now + 4000
+end
 if guessable then
   local optionCount = activity.options and #activity.options or #activity.statements
   for i=0,optionCount-1 do
@@ -372,6 +389,7 @@ if guessable then
   local outcomes = {}
   if activity.type == 'TWO_TRUTHS' then
     local author = player(activity.authorId)
+    author.truthsRoundsPlayed = author.truthsRoundsPlayed + 1
     local authorPoints = fooled > 0 and math.min(120, 40 + fooled * 25) or 0
     author.points = author.points + authorPoints
     author.truthsPoints = author.truthsPoints + authorPoints
@@ -402,6 +420,7 @@ if guessable then
       local streak = stats.quizStreak
       local bestStreak = stats.quizBestStreak
       if activity.type == 'QUIZ_ROUND' then
+        stats.quizRoundsPlayed = stats.quizRoundsPlayed + 1
         if correct then
           local speedBonus = elapsed and math.max(0, math.min(40, math.floor(40 - elapsed * 2.5 + 0.5))) or 15
           basePoints = 60 + speedBonus
@@ -417,6 +436,7 @@ if guessable then
         streak = stats.quizStreak
         bestStreak = stats.quizBestStreak
       else
+        stats.truthsRoundsPlayed = stats.truthsRoundsPlayed + 1
         if correct then
           local speedBonus = elapsed and math.max(0, math.min(35, math.floor(35 - elapsed * 2 + 0.5))) or 15
           points = 65 + speedBonus
