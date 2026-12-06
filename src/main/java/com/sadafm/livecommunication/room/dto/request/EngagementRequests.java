@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.UUID;
 
 public final class EngagementRequests {
+    public static final int MAX_QUIZ_CHAIN_ROUNDS = 15;
+    public static final int MAX_QUIZ_CHAIN_ITEMS = MAX_QUIZ_CHAIN_ROUNDS - 1;
+
     private EngagementRequests() {}
 
     @Serdeable public record Start(@NotNull Mode type, @Nullable @Size(max=200) String prompt,
@@ -23,7 +26,7 @@ public final class EngagementRequests {
             @Nullable @Valid WordChain wordChain,
             @Nullable @Valid SourceReference source) {}
     @Serdeable public record QuizChain(@NotBlank @Size(max=80) String categoryLabel,
-            @NotNull @Size(min=1,max=9) List<@NotNull @Valid QuizItem> items) {}
+            @NotNull @Size(min=1,max=MAX_QUIZ_CHAIN_ITEMS) List<@NotNull @Valid QuizItem> items) {}
     @Serdeable public record QuizItem(@NotBlank @Size(max=200) String prompt,
             @NotNull @Size(min=2,max=4) List<@NotBlank @Size(max=160) String> options,
             @NotNull @Min(0) @Max(3) Integer answerIndex) {}

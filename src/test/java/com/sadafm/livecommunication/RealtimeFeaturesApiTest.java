@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -567,6 +568,32 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         Map<String, Object> stoppedActivity = (Map<String, Object>) stoppedUpdate.get("activity");
         assertEquals("Which planet is closest to the Sun?", stoppedActivity.get("prompt"));
         assertFalse(stoppedActivity.containsKey("quizChain"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void quizChainsAcceptFifteenRounds() {
+        String roomId = createRoom("host", "Long quiz", 3);
+        join(roomId, "host");
+        var items = IntStream.range(0, 14)
+                .mapToObj(index -> Map.of(
+                        "prompt", "Question " + index,
+                        "options", List.of("Choice A", "Choice B"),
+                        "answerIndex", 0))
+                .toList();
+
+        var started = postJson(roomId, "/activity", "host", Map.of(
+                "type", "QUIZ_ROUND",
+                "prompt", "First question",
+                "options", List.of("Choice A", "Choice B"),
+                "answerIndex", 0,
+                "quizChain", Map.of("categoryLabel", "General", "items", items)));
+
+        Map<String, Object> update = (Map<String, Object>) started.body();
+        Map<String, Object> activity = (Map<String, Object>) update.get("activity");
+        Map<String, Object> progress = (Map<String, Object>) activity.get("quizChain");
+        assertEquals(15, progress.get("totalCount"));
+        assertEquals(14, progress.get("remainingCount"));
     }
 
     @Test

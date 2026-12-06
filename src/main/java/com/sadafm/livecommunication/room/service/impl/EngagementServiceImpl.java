@@ -325,7 +325,7 @@ class EngagementServiceImpl implements EngagementService {
         if (request == null) return null;
         String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
         if (categoryLabel == null || request.items() == null || request.items().isEmpty()
-                || request.items().size() > 9) {
+                || request.items().size() > EngagementRequests.MAX_QUIZ_CHAIN_ITEMS) {
             throw ProblemType.INVALID_INPUT.because("Quiz chain details are invalid");
         }
         var items = request.items().stream().map(EngagementServiceImpl::sanitizeQuizItem).toList();
