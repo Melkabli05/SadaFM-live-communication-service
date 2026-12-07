@@ -33,7 +33,8 @@ public interface RoomMutationOutboxRepository extends CrudRepository<RoomMutatio
                 LIMIT 1
             )
             RETURNING outbox.id, outbox.room_id, outbox.operation, outbox.former_host_id, outbox.target_user_id,
-                      outbox.previous_max_stage_seats,
+                      outbox.previous_max_stage_seats, outbox.host_exit_abrupt, outbox.target_was_on_stage,
+                      outbox.target_seat_joined_at_millis,
                       outbox.attempts, outbox.next_attempt_at, outbox.locked_until, outbox.last_error, outbox.created_at
             """, nativeQuery = true)
     Optional<RoomMutationOutboxEntry> claimNext(@Nullable UUID roomId);

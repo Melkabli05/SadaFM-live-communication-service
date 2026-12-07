@@ -171,6 +171,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
     public void handleHostExit(UUID roomId, UUID hostId, @Nullable UUID successorUserId, boolean abruptExpiry) {
         hostExits.handleHostExit(roomId, hostId, successorUserId, abruptExpiry);
+        mutationOutbox.processRoom(roomId);
     }
 
     @CacheInvalidate(value = "room-metadata", parameters = "roomId")
@@ -178,6 +179,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
     public void handleHostLeaseExpired(UUID roomId) {
         hostExits.handleHostLeaseExpired(roomId);
+        mutationOutbox.processRoom(roomId);
     }
 
     @Cacheable(value = "room-metadata", atomic = true)

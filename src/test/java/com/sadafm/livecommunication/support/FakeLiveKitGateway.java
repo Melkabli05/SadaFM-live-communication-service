@@ -34,6 +34,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     /** When set, {@link #createRoom} fails with it, to test what happens if the media server is down. */
     public volatile RuntimeException createRoomFailure;
     public volatile RuntimeException updateParticipantAttributesFailure;
+    public volatile RuntimeException updateParticipantStateFailure;
 
     /** While set, deleting a room waits for it to be counted down: a media server that is slow to answer. */
     public volatile java.util.concurrent.CountDownLatch deleteRoomGate;
@@ -55,6 +56,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public void reset() {
         createRoomFailure = null;
         updateParticipantAttributesFailure = null;
+        updateParticipantStateFailure = null;
         events.clear();
         targetedEvents.clear();
         deleteRoomGate = null;
@@ -121,6 +123,17 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     @Override
     public void setPublishPermission(UUID roomId, UUID userId, boolean canPublish) {
         permissionChanges.add(new PermissionChange(roomId, userId, canPublish));
+    }
+
+    @Override
+    public void updateParticipantState(UUID roomId, UUID userId, Boolean canPublish, Map<String, String> attributes) {
+        if (updateParticipantStateFailure != null) {
+            throw updateParticipantStateFailure;
+        }
+        if (canPublish != null) {
+            setPublishPermission(roomId, userId, canPublish);
+        }
+        attributeUpdates.add(new AttributeUpdate(roomId, userId, Map.copyOf(attributes)));
     }
 
     @Override

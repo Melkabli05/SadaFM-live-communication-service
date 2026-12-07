@@ -17,6 +17,9 @@ public record RoomMutationOutboxEntry(
         @Nullable UUID formerHostId,
         @Nullable UUID targetUserId,
         @Nullable Integer previousMaxStageSeats,
+        @Nullable Boolean hostExitAbrupt,
+        @Nullable Boolean targetWasOnStage,
+        @Nullable Long targetSeatJoinedAtMillis,
         int attempts,
         Instant nextAttemptAt,
         @Nullable Instant lockedUntil,
@@ -27,6 +30,13 @@ public record RoomMutationOutboxEntry(
                                                   @Nullable UUID formerHostId, @Nullable UUID targetUserId,
                                                   @Nullable Integer previousMaxStageSeats, Instant now) {
         return new RoomMutationOutboxEntry(null, roomId, operation, formerHostId, targetUserId, previousMaxStageSeats,
-                0, now, null, null, null);
+                null, null, null, 0, now, null, null, null);
+    }
+
+    public static RoomMutationOutboxEntry hostExit(UUID roomId, UUID formerHostId, UUID targetUserId,
+                                                   boolean abrupt, boolean targetWasOnStage,
+                                                   long targetSeatJoinedAtMillis, Instant now) {
+        return new RoomMutationOutboxEntry(null, roomId, RoomMutationOperation.HOST_EXIT.name(), formerHostId, targetUserId,
+                null, abrupt, targetWasOnStage, targetSeatJoinedAtMillis, 0, now, null, null, null);
     }
 }

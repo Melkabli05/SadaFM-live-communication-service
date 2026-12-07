@@ -15,6 +15,7 @@ import io.lettuce.core.api.async.RedisAsyncCommands;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.core.io.ResourceResolver;
 import jakarta.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ import java.util.UUID;
  * of one room share a hash slot, so the {@code MGET} is valid on a Redis cluster.
  */
 @Singleton
+@Slf4j
 public class RosterRepository extends RedisRepository {
 
     /**
@@ -52,13 +54,18 @@ public class RosterRepository extends RedisRepository {
         CLOSE, CLOSE_HOST_ABSENT, NEED_SUCCESSOR, SUCCESSOR_NOT_IN_ROOM, TRANSFER
     }
 
-    public record HostExitOutcome(HostExitAction action, @Nullable UUID nextHostId, boolean nextHostWasOnStage) {
+    public record HostExitOutcome(HostExitAction action, @Nullable UUID nextHostId, boolean nextHostWasOnStage,
+                                  long nextHostSeatJoinedAtMillis) {
+        public HostExitOutcome(HostExitAction action, @Nullable UUID nextHostId, boolean nextHostWasOnStage) {
+            this(action, nextHostId, nextHostWasOnStage, 0L);
+        }
     }
 
     private final PresenceRepository presence;
     private final Clock clock;
     private final String ttlSeconds;
     private final LuaScript hostExitScript;
+    private final LuaScript removeUserRoomIndexScript;
 
     public RosterRepository(StatefulRedisConnection<String, String> connection, PresenceRepository presence,
                             Clock clock, VoiceRoomProperties properties, ResourceResolver resources) {
@@ -67,19 +74,28 @@ public class RosterRepository extends RedisRepository {
         this.clock = clock;
         this.ttlSeconds = Long.toString(properties.stateTtl().toSeconds());
         this.hostExitScript = LuaScript.load(resources, "lua/host_exit.lua");
+        this.removeUserRoomIndexScript = LuaScript.load(resources, "lua/remove_user_room_index_if_matches.lua");
     }
 
     public HostExitOutcome exitHost(UUID roomId, UUID hostId, @Nullable UUID successorUserId, boolean abruptExpiry) {
         List<?> res = hostExitScript.execute(connection.sync(), ScriptOutputType.MULTI,
                 new String[]{PresenceRepository.key(roomId), StageRepository.stageKey(roomId),
-                        StageRepository.queueKey(roomId), StageRepository.moderatorsKey(roomId)},
+                        StageRepository.queueKey(roomId), StageRepository.moderatorsKey(roomId), StageRepository.seatModesKey(roomId),
+                        StageRepository.selfMuteKey(roomId), StageRepository.micMuteKey(roomId), StageRepository.invitesKey(roomId),
+                        LeaseRepository.hostLeaseKey(roomId)},
                 hostId.toString(), successorUserId == null ? "" : successorUserId.toString(),
                 Long.toString(presence.freshnessCutoff().toEpochMilli()), Long.toString(clock.millis()),
                 ttlSeconds, abruptExpiry ? "1" : "0");
         HostExitAction action = HostExitAction.valueOf((String) res.getFirst());
         if (action == HostExitAction.TRANSFER) {
-            connection.sync().hdel(PresenceRepository.USER_ROOM_KEY, hostId.toString());
-            return new HostExitOutcome(action, UUID.fromString((String) res.get(1)), "1".equals(res.get(2)));
+            try {
+                removeUserRoomIndexScript.execute(connection.sync(), ScriptOutputType.INTEGER,
+                        new String[]{PresenceRepository.USER_ROOM_KEY}, hostId.toString(), roomId.toString());
+            } catch (RuntimeException e) {
+                log.warn("Could not clear the active room index for departed host {} in room {}", hostId, roomId, e);
+            }
+            return new HostExitOutcome(action, UUID.fromString((String) res.get(1)), "1".equals(res.get(2)),
+                    Double.valueOf((String) res.get(3)).longValue());
         }
         return new HostExitOutcome(action, null, false);
     }

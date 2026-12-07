@@ -398,7 +398,7 @@ public class StageRepository extends RedisRepository {
         return roomKey(roomId, "moderators");
     }
 
-    private static String selfMuteKey(UUID roomId) {
+    public static String selfMuteKey(UUID roomId) {
         return roomKey(roomId, "selfmute");
     }
 

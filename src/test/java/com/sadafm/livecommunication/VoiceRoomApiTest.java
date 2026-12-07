@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication;
 
+import com.sadafm.livecommunication.room.repository.RoomMutationOutboxRepository;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.support.ApiTestBase;
 import com.sadafm.livecommunication.support.FakeAuth0;
@@ -31,6 +32,9 @@ class VoiceRoomApiTest extends ApiTestBase {
 
     @Inject
     StatefulRedisConnection<String, String> redis;
+
+    @Inject
+    RoomMutationOutboxRepository mutationOutbox;
 
     @Test
     @SuppressWarnings("unchecked")
@@ -497,6 +501,41 @@ class VoiceRoomApiTest extends ApiTestBase {
         Map<String, Object> room = getRoom(roomId);
         assertEquals(id("alice").toString(), room.get("hostId"));
         assertTrue(((List<?>) getStage(roomId).get("speakers")).contains(id("alice").toString()));
+        assertTrue(gateway.permissionChanges.contains(new PermissionChange(uuid(roomId), id("alice"), true)));
+        assertTrue(gateway.events.stream().anyMatch(e ->
+                e.type() == com.sadafm.livecommunication.room.domain.RoomEventType.HOST_TRANSFERRED
+                        && id("alice").equals(e.targetUserId())));
+    }
+
+    @Test
+    void hostLeavingWithSeatedModeratorBroadcastsStageChange() {
+        String roomId = createRoom("host", "Seated Moderator Succession", 4);
+        join(roomId, "host");
+        seatSpeaker(roomId, "alice");
+        postEmpty(roomId, "/moderators/" + id("alice"), "host");
+        gateway.events.clear();
+
+        assertEquals(HttpStatus.NO_CONTENT, postEmpty(roomId, "/participants/leave", "host").status());
+
+        assertTrue(gateway.events.stream().anyMatch(e ->
+                e.type() == com.sadafm.livecommunication.room.domain.RoomEventType.STAGE_UPDATED));
+    }
+
+    @Test
+    void hostExitRetriesLiveKitSyncFromDurableOutbox() {
+        String roomId = createRoom("host", "Retry Host Exit", 4);
+        join(roomId, "host");
+        join(roomId, "alice");
+        postEmpty(roomId, "/moderators/" + id("alice"), "host");
+        gateway.updateParticipantStateFailure = new IllegalStateException("temporary LiveKit failure");
+
+        assertEquals(HttpStatus.NO_CONTENT, postEmpty(roomId, "/participants/leave", "host").status());
+        assertEquals(id("alice").toString(), getRoom(roomId).get("hostId"));
+        assertTrue(mutationOutbox.findAll().iterator().hasNext());
+
+        gateway.updateParticipantStateFailure = null;
+        await("host exit outbox retry", 10_000, () -> !mutationOutbox.findAll().iterator().hasNext());
+
         assertTrue(gateway.permissionChanges.contains(new PermissionChange(uuid(roomId), id("alice"), true)));
         assertTrue(gateway.events.stream().anyMatch(e ->
                 e.type() == com.sadafm.livecommunication.room.domain.RoomEventType.HOST_TRANSFERRED

@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
+import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.RoomMutationOutboxEntry;
@@ -26,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Singleton
@@ -39,6 +41,7 @@ class RoomMutationOutboxProcessor {
     private final RoomMutationOutboxRepository outbox;
     private final VoiceRoomRepository rooms;
     private final EngagementRepository engagement;
+    private final PresenceRepository presence;
     private final StageRepository stage;
     private final LiveKitGateway gateway;
     private final RoomFeed feed;
@@ -114,17 +117,44 @@ class RoomMutationOutboxProcessor {
                 updateAuthority(room, entry.formerHostId());
                 updateAuthority(room, entry.targetUserId());
             }
+            case HOST_EXIT -> {
+                applyHostExit(room, entry);
+                announceStage = true;
+            }
             default -> throw new IllegalStateException("Unsupported room mutation: " + entry.operation());
         }
 
         feed.updatedAndWait(mapper.toResponse(room, liveStats.find(List.of(room.id())).get(room.id())));
         events.announceSettingsAndWait(room.id(),
                 new RoomSettings(room.title(), room.topic(), room.maxStageSeats(), room.hostId()));
-        if (operation == RoomMutationOperation.HANDOVER && room.isHost(entry.targetUserId())) {
+        if ((operation == RoomMutationOperation.HANDOVER || operation == RoomMutationOperation.HOST_EXIT)
+                && room.isHost(entry.targetUserId())) {
             events.announceAndWait(room.id(), RoomEventType.HOST_TRANSFERRED, entry.targetUserId());
         }
         if (announceStage) {
             events.announceStageAndWait(room.id(), RoomEventType.STAGE_UPDATED, entry.targetUserId());
+        }
+    }
+
+    private void applyHostExit(VoiceRoom room, RoomMutationOutboxEntry entry) {
+        UUID formerHostId = Objects.requireNonNull(entry.formerHostId());
+        UUID nextHostId = Objects.requireNonNull(entry.targetUserId());
+        boolean nextHostWasOnStage = Boolean.TRUE.equals(entry.targetWasOnStage());
+        long seatJoinedAt = Objects.requireNonNull(entry.targetSeatJoinedAtMillis());
+
+        if (room.isHost(nextHostId)) {
+            gateway.updateParticipantState(
+                    room.id(),
+                    nextHostId,
+                    nextHostWasOnStage ? null : true,
+                    Map.of(
+                            "authority", RoomAuthority.HOST.name(),
+                            "position", "ON_STAGE",
+                            "seatJoinedAt", Long.toString(seatJoinedAt)));
+        }
+        if (!Boolean.TRUE.equals(entry.hostExitAbrupt()) && !room.isHost(formerHostId)
+                && !presence.isPresent(room.id(), formerHostId)) {
+            gateway.removeParticipant(room.id(), formerHostId);
         }
     }
 

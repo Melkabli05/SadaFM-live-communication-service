@@ -149,7 +149,7 @@ public class LeaseRepository extends RedisRepository {
         return roomKey(roomId, "lease:" + userId);
     }
 
-    static String hostLeaseKey(UUID roomId) {
+    public static String hostLeaseKey(UUID roomId) {
         return roomKey(roomId, "host-lease");
     }
 
