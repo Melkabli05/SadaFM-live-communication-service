@@ -18,6 +18,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -227,6 +230,23 @@ class VoiceRoomApiTest extends ApiTestBase {
     }
 
     @Test
+    void simultaneousRoomCreationByTheSameHostReturnsOneRoom() throws Exception {
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> createAtGate("First", ready, start));
+            var second = pool.submit(() -> createAtGate("Second", ready, start));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            Map<String, Object> firstRoom = first.get(10, TimeUnit.SECONDS);
+            Map<String, Object> secondRoom = second.get(10, TimeUnit.SECONDS);
+            assertEquals(firstRoom.get("id"), secondRoom.get("id"));
+            assertEquals(1, gateway.createdRooms.size());
+        }
+    }
+
+    @Test
     void aClientStillSendingTheRemovedAllowWhisperFieldIsNotRejected() {
         Map<String, Object> room = createRoom("host", Map.of("title", "Old client", "targetLanguage", "en", "nativeLanguage", "ar", "allowWhisper", true));
 
@@ -262,6 +282,26 @@ class VoiceRoomApiTest extends ApiTestBase {
     }
 
     @Test
+    void committedHostTransferRetriesLiveKitAuthoritySyncAfterFailure() {
+        String roomId = createRoom("host", "Transfer retry", 4);
+        join(roomId, "host");
+        join(roomId, "alice");
+        gateway.connectedParticipants.add(new FakeLiveKitGateway.Removal(uuid(roomId), id("alice")));
+        gateway.events.clear();
+        gateway.updateParticipantAttributesFailure = new IllegalStateException("test participant update failure");
+
+        assertEquals(HttpStatus.NO_CONTENT, http.exchange(HttpRequest.POST(path(roomId, "/transfer-host"),
+                Map.of("toUserId", id("alice").toString())).bearerAuth(token("host"))).status());
+        assertEquals(id("alice").toString(), getRoom(roomId).get("hostId"));
+        assertTrue(gateway.attributeUpdates.stream().noneMatch(update -> update.userId().equals(id("alice"))));
+
+        gateway.updateParticipantAttributesFailure = null;
+        await("the durable host change is reflected in LiveKit after recovery", 5_000,
+                () -> gateway.attributeUpdates.stream().anyMatch(update -> update.userId().equals(id("alice"))
+                        && "HOST".equals(update.attributes().get("authority"))));
+    }
+
+    @Test
     void hostCanUpdateRoomSettingsAndNobodyElse() {
         String roomId = createRoom("host", "Old title", 4);
 
@@ -285,6 +325,31 @@ class VoiceRoomApiTest extends ApiTestBase {
         assertProblem(HttpStatus.BAD_REQUEST, null, () -> http.exchange(
                 HttpRequest.PATCH(path(roomId, ""), Map.of("maxStageSeats", 1)).bearerAuth(token("host"))));
         assertEquals("Only title", getRoom(roomId).get("title"));
+    }
+
+    @Test
+    void concurrentHostTransfersOnlyAllowTheCurrentHostToWin() throws Exception {
+        String roomId = createRoom("host", "Transfer race", 4);
+        join(roomId, "host");
+        join(roomId, "alice");
+        join(roomId, "bob");
+
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var alice = pool.submit(() -> transferAtGate(roomId, "alice", ready, start));
+            var bob = pool.submit(() -> transferAtGate(roomId, "bob", ready, start));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            HttpStatus aliceStatus = alice.get(10, TimeUnit.SECONDS);
+            HttpStatus bobStatus = bob.get(10, TimeUnit.SECONDS);
+            assertEquals(1, List.of(aliceStatus, bobStatus).stream().filter(HttpStatus.NO_CONTENT::equals).count());
+            assertEquals(1, List.of(aliceStatus, bobStatus).stream().filter(HttpStatus.FORBIDDEN::equals).count());
+
+            UUID expectedHost = aliceStatus == HttpStatus.NO_CONTENT ? id("alice") : id("bob");
+            assertEquals(expectedHost, rooms.findById(uuid(roomId)).orElseThrow().hostId());
+        }
     }
 
     @Test
@@ -351,6 +416,20 @@ class VoiceRoomApiTest extends ApiTestBase {
 
     private static com.auth0.jwt.JWTCreator.Builder userToken(String name) {
         return FakeAuth0.baseToken("auth0|" + id(name)).withClaim(FakeAuth0.USER_ID_CLAIM, id(name).toString());
+    }
+
+    private HttpStatus transferAtGate(String roomId, String target, CountDownLatch ready, CountDownLatch start)
+            throws InterruptedException {
+        ready.countDown();
+        if (!start.await(5, TimeUnit.SECONDS)) {
+            throw new AssertionError("Timed out waiting to start concurrent host transfer");
+        }
+        try {
+            return http.exchange(HttpRequest.POST("/api/v1/voice-rooms/" + roomId + "/transfer-host",
+                    Map.of("toUserId", id(target).toString())).bearerAuth(token("host"))).status();
+        } catch (HttpClientResponseException e) {
+            return e.getStatus();
+        }
     }
 
     @Test
@@ -450,5 +529,11 @@ class VoiceRoomApiTest extends ApiTestBase {
         var roles = new HashMap<String, String>();
         participants.forEach(p -> roles.put((String) p.get("userId"), (String) p.get("role")));
         return roles;
+    }
+
+    private Map<String, Object> createAtGate(String title, CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        assertTrue(start.await(5, TimeUnit.SECONDS));
+        return createRoom("host", Map.of("title", title, "targetLanguage", "en", "nativeLanguage", "ar"));
     }
 }

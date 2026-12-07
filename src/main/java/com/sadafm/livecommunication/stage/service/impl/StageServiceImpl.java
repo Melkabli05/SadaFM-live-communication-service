@@ -65,6 +65,7 @@ class StageServiceImpl implements StageService {
     @Override
     public void leaveStageSeat(UUID roomId, UUID userId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
         access.requireCanLeaveStage(room, userId);
         gateway.updateParticipantState(roomId, userId, false, Map.of(
                 "position", "AUDIENCE",
@@ -107,6 +108,7 @@ class StageServiceImpl implements StageService {
     @Override
     public void lowerHand(UUID roomId, UUID userId) {
         rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
         if (stage.removeHandRaise(roomId, userId)) {
             if (!stage.isOnStage(roomId, userId)) {
                 gateway.updateParticipantAttributes(roomId, userId, Map.of("position", "AUDIENCE"));
@@ -249,6 +251,7 @@ class StageServiceImpl implements StageService {
     public void muteSpeaker(UUID roomId, UUID hostId, UUID targetUserId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireCanModerateTarget(room, hostId, targetUserId, "mute speakers");
+        requirePresentSpeaker(roomId, targetUserId);
         stage.muteByHost(roomId, targetUserId);
         try {
             gateway.muteMicrophone(roomId, targetUserId);
@@ -265,6 +268,7 @@ class StageServiceImpl implements StageService {
     public void unmuteSpeaker(UUID roomId, UUID moderatorId, UUID targetUserId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireCanModerateTarget(room, moderatorId, targetUserId, "unmute speakers");
+        requirePresentSpeaker(roomId, targetUserId);
         stage.unmuteByHost(roomId, targetUserId);
         try {
             boolean canPublish = microphonePolicy.canPublish(
@@ -321,6 +325,7 @@ class StageServiceImpl implements StageService {
     @Override
     public void setSelfMuted(UUID roomId, UUID userId, boolean muted) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
         if (!stage.isOnStage(roomId, userId)) {
             throw ProblemType.NOT_IN_ROOM.because("Only seated speakers can update microphone mute state.");
         }
@@ -346,8 +351,16 @@ class StageServiceImpl implements StageService {
     }
 
     @Override
-    public StageResponse getStage(UUID roomId) {
+    public StageResponse getStage(UUID roomId, UUID userId) {
         rooms.getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, userId);
         return mapper.toResponse(stage.snapshot(roomId));
+    }
+
+    private void requirePresentSpeaker(UUID roomId, UUID userId) {
+        access.requireInRoom(roomId, userId);
+        if (!stage.isOnStage(roomId, userId)) {
+            throw ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
+        }
     }
 }

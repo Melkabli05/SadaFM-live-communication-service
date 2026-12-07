@@ -210,6 +210,13 @@ class LiveKitGatewayImpl implements LiveKitGateway {
     }
 
     @Override
+    public void broadcastRoomEventAndWait(RoomRealtimeEvent event) {
+        execute(roomService.sendData(event.roomId().toString(), toJson(event), DataPacket.Kind.RELIABLE,
+                        List.of(), List.of(), ROOM_EVENTS_TOPIC),
+                "send data message");
+    }
+
+    @Override
     @Async(TaskExecutors.VIRTUAL)
     public void sendTargetedRoomEvent(UUID roomId, UUID targetUserId, RoomRealtimeEvent event) {
         broadcast(roomId, ROOM_EVENTS_TOPIC, event, event.type(), List.of(targetUserId.toString()));

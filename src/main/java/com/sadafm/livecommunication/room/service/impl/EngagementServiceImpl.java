@@ -1,19 +1,23 @@
 package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
+import com.sadafm.livecommunication.room.content.EngagementQuizPackCatalog;
+import com.sadafm.livecommunication.room.content.EngagementQuizPackCatalog.QuizQuestion;
 import com.sadafm.livecommunication.room.content.EngagementSourceValidator;
 import com.sadafm.livecommunication.room.domain.Engagement;
 import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
+import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.ActionResult;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.InviteResponse;
 import com.sadafm.livecommunication.room.repository.EngagementRepository.Outcome;
 import com.sadafm.livecommunication.room.service.EngagementService;
-import com.sadafm.livecommunication.room.service.EngagementProgressService;
 import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
+import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
+import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
@@ -21,110 +25,51 @@ import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer.SeatConfiguration;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.zalando.problem.ThrowableProblem;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 @Singleton
-@Slf4j
 @RequiredArgsConstructor
 class EngagementServiceImpl implements EngagementService {
     private final EngagementRepository engagement;
     private final EngagementSourceValidator sourceValidator;
+    private final EngagementQuizPackCatalog quizPacks;
+    private final EngagementRequestNormalizer requests;
     private final HotSeatMicrophonePolicy microphonePolicy;
     private final StageRepository stage;
     private final StageSeatSynchronizer seatSynchronizer;
+    private final VoiceRoomService rooms;
+    private final RoomAccessValidator access;
     private final LiveKitGateway gateway;
     private final RoomEvents events;
-    private final EngagementProgressService progress;
+    private final EngagementUpdatePublisher updates;
+    private final EngagementTimerService timers;
     private final Clock clock;
 
     @Override
     public Engagement.Update start(UUID roomId, UUID userId, EngagementRequests.Start request) {
-        if (request.durationSeconds() != null && request.type() != Engagement.Mode.HOT_SEAT
-                && request.type() != Engagement.Mode.QUIZ_ROUND
-                && request.type() != Engagement.Mode.WORD_CHALLENGE) {
+        EngagementRequests.Start resolved = resolvePack(request);
+        if (resolved.durationSeconds() != null && resolved.type() != Engagement.Mode.HOT_SEAT
+                && resolved.type() != Engagement.Mode.QUIZ_ROUND
+                && resolved.type() != Engagement.Mode.WORD_CHALLENGE) {
             throw ProblemType.INVALID_INPUT.because("Duration can only be set for timed activities");
         }
-        if (request.durationSeconds() != null) {
-            int minimumDurationSeconds = request.type() == Engagement.Mode.HOT_SEAT ? 60 : 15;
-            if (request.durationSeconds() < minimumDurationSeconds || request.durationSeconds() > 300) {
+        if (resolved.durationSeconds() != null) {
+            int minimumDurationSeconds = resolved.type() == Engagement.Mode.HOT_SEAT ? 60 : 15;
+            if (resolved.durationSeconds() < minimumDurationSeconds || resolved.durationSeconds() > 300) {
                 throw ProblemType.INVALID_INPUT.because(
-                        request.type() == Engagement.Mode.HOT_SEAT
+                        resolved.type() == Engagement.Mode.HOT_SEAT
                                 ? "Activity duration must be between 60 and 300 seconds"
                                 : "Question and word clue duration must be between 15 and 300 seconds");
             }
         }
 
-        String prompt = TextSanitizer.cleanSingleLineWithinLimit(request.prompt(), 200);
-        String stem = TextSanitizer.cleanSingleLineWithinLimit(request.stem(), 160);
-        var statements = request.statements() == null ? null : request.statements().stream()
-                .map(statement -> TextSanitizer.cleanSingleLineWithinLimit(statement, 140))
-                .toList();
-        var options = request.options() == null ? null : request.options().stream()
-                .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
-                .toList();
-        String answerText = TextSanitizer.cleanSingleLineWithinLimit(request.answerText(), 120);
-        String oddExplanation = TextSanitizer.cleanSingleLineWithinLimit(request.oddExplanation(), 240);
-
-        if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
-            throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");
-        }
-        if (request.type() == Engagement.Mode.FINISH_SENTENCE && stem == null) {
-            throw ProblemType.INVALID_INPUT.because("Sentence stem is required");
-        }
-        if (request.type() == Engagement.Mode.TWO_TRUTHS && (request.statements() == null) != (request.oddIndex() == null)) {
-            throw ProblemType.INVALID_INPUT.because("Statements and odd index must be sent together");
-        }
-        if (request.type() != Engagement.Mode.TWO_TRUTHS
-                && (request.statements() != null || request.oddIndex() != null || request.oddExplanation() != null)) {
-            throw ProblemType.INVALID_INPUT.because("Statements and odd index are only available for Two truths");
-        }
-        if (request.type() == Engagement.Mode.TWO_TRUTHS && statements != null
-                && statements.stream().anyMatch(Objects::isNull)) {
-            throw ProblemType.INVALID_INPUT.because("Each statement must contain 1 to 140 visible characters");
-        }
-        if (request.type() == Engagement.Mode.QUIZ_ROUND) {
-            if (prompt == null || options == null || options.size() < 2 || options.size() > 4
-                    || options.stream().anyMatch(Objects::isNull) || request.answerIndex() == null
-                    || request.answerIndex() >= options.size()
-                    || options.stream().map(option -> option.strip().toLowerCase(Locale.ROOT))
-                    .distinct().count() != options.size()) {
-                throw ProblemType.INVALID_INPUT.because("A quiz needs a question, distinct options, and a valid answer");
-            }
-        } else if (request.options() != null || request.answerIndex() != null) {
-            throw ProblemType.INVALID_INPUT.because("Answer options are only available for quiz rounds");
-        }
-        if (request.quizChain() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
-            throw ProblemType.INVALID_INPUT.because("Quiz chains are only available for quiz rounds");
-        }
-        if (request.wordChain() != null && request.type() != Engagement.Mode.WORD_CHALLENGE) {
-            throw ProblemType.INVALID_INPUT.because("Word chains are only available for word clues");
-        }
-        if (request.type() == Engagement.Mode.WORD_CHALLENGE) {
-            if (prompt == null || answerText == null) {
-                throw ProblemType.INVALID_INPUT.because("A word challenge needs a clue and an answer");
-            }
-        } else if (request.answerText() != null) {
-            throw ProblemType.INVALID_INPUT.because("An answer text is only available for word challenges");
-        }
-        if (request.type() == Engagement.Mode.TWO_TRUTHS && request.source() != null) {
-            throw ProblemType.INVALID_INPUT.because("Two Truths does not accept this option");
-        }
-        if (request.flagAssetId() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
-            throw ProblemType.INVALID_INPUT.because("Flag images are only available for quiz rounds");
-        }
-        EngagementRequests.Start safe = new EngagementRequests.Start(request.type(), prompt, stem,
-                request.speakerUserId(), request.durationSeconds(), statements, request.oddIndex(), oddExplanation,
-                options, request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()),
-                sanitizeWordChain(request.wordChain()), request.source(), sanitizeFlagAssetId(request.flagAssetId()));
+        EngagementRequests.Start safe = requests.normalize(resolved);
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.oddExplanation(), safe.options(),
@@ -133,6 +78,29 @@ class EngagementServiceImpl implements EngagementService {
                 roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
+    }
+
+    private EngagementRequests.Start resolvePack(EngagementRequests.Start request) {
+        var selection = request.quizPackSelection();
+        if (selection == null) return request;
+        if (request.type() != Engagement.Mode.QUIZ_ROUND || request.prompt() != null || request.options() != null
+                || request.answerIndex() != null || request.quizChain() != null || request.wordChain() != null
+                || request.statements() != null || request.answerText() != null || request.source() != null
+                || request.flagAssetId() != null || request.stem() != null || request.oddIndex() != null
+                || request.oddExplanation() != null) {
+            throw ProblemType.INVALID_INPUT.because("Quiz pack selection cannot be mixed with custom quiz content");
+        }
+
+        var pack = quizPacks.resolve(selection);
+        QuizQuestion first = pack.questions().getFirst();
+        var queued = pack.questions().stream().skip(1)
+                .map(question -> new EngagementRequests.QuizItem(question.prompt(), question.options(),
+                        question.answerIndex(), question.flagAssetId()))
+                .toList();
+        var chain = queued.isEmpty() ? null : new EngagementRequests.QuizChain(pack.title(), queued);
+        return new EngagementRequests.Start(Engagement.Mode.QUIZ_ROUND, first.prompt(), null,
+                request.speakerUserId(), request.durationSeconds(), null, null, null, first.options(),
+                first.answerIndex(), null, chain, null, null, first.flagAssetId());
     }
 
     @Override
@@ -149,22 +117,6 @@ class EngagementServiceImpl implements EngagementService {
             microphonePolicy.synchronize(
                     roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         }
-        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
-        return update;
-    }
-
-    @Override
-    public Engagement.Update advanceQuizChain(UUID roomId, UUID userId,
-                                               EngagementRequests.QuizChainAction request) {
-        Engagement.Update update = requireValue(engagement.advanceQuizChain(roomId, userId, request.id()));
-        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
-        return update;
-    }
-
-    @Override
-    public Engagement.Update stopQuizChain(UUID roomId, UUID userId,
-                                            EngagementRequests.QuizChainAction request) {
-        Engagement.Update update = requireValue(engagement.stopQuizChain(roomId, userId, request.id()));
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -275,6 +227,8 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public void invite(UUID roomId, UUID userId, UUID targetUserId, EngagementRequests.Note request) {
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
+        access.requireModeratorOrHost(room, userId, "invite listeners to the stage");
         if (!gateway.isParticipantConnected(roomId, targetUserId)) {
             throw ProblemType.NOT_IN_ROOM.because("The selected listener is no longer connected");
         }
@@ -324,65 +278,6 @@ class EngagementServiceImpl implements EngagementService {
         return requirePresent(result.value(), "Redis omitted the engagement result");
     }
 
-    private static EngagementRequests.QuizChain sanitizeQuizChain(EngagementRequests.QuizChain request) {
-        if (request == null) return null;
-        String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
-        if (categoryLabel == null || request.items() == null || request.items().isEmpty()
-                || request.items().size() > EngagementRequests.MAX_QUIZ_CHAIN_QUEUE_ITEMS) {
-            throw ProblemType.INVALID_INPUT.because("Quiz chain details are invalid");
-        }
-        var items = request.items().stream().map(EngagementServiceImpl::sanitizeQuizItem).toList();
-        return new EngagementRequests.QuizChain(categoryLabel, items);
-    }
-
-    private static EngagementRequests.QuizItem sanitizeQuizItem(EngagementRequests.QuizItem item) {
-        if (item == null || item.options() == null) {
-            throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
-        }
-        String prompt = TextSanitizer.cleanSingleLineWithinLimit(item.prompt(), 200);
-        var options = item.options().stream()
-                .map(option -> TextSanitizer.cleanSingleLineWithinLimit(option, 160))
-                .toList();
-        if (prompt == null || options.size() < 2 || options.size() > 4
-                || options.stream().anyMatch(Objects::isNull) || item.answerIndex() == null
-                || item.answerIndex() < 0 || item.answerIndex() >= options.size()
-                || options.stream().map(option -> option.strip().toLowerCase(Locale.ROOT))
-                .distinct().count() != options.size()) {
-            throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
-        }
-        return new EngagementRequests.QuizItem(
-                prompt, options, item.answerIndex(), sanitizeFlagAssetId(item.flagAssetId()));
-    }
-
-    private static String sanitizeFlagAssetId(String flagAssetId) {
-        if (flagAssetId == null) return null;
-        if (!flagAssetId.matches("flag-(00[1-9]|0[1-9][0-9]|100)")) {
-            throw ProblemType.INVALID_INPUT.because("Quiz flag image is invalid");
-        }
-        return flagAssetId;
-    }
-
-    private static EngagementRequests.WordChain sanitizeWordChain(EngagementRequests.WordChain request) {
-        if (request == null) return null;
-        String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
-        if (categoryLabel == null || request.items() == null || request.items().isEmpty()
-                || request.items().size() > 9) {
-            throw ProblemType.INVALID_INPUT.because("Word chain details are invalid");
-        }
-        var items = request.items().stream().map(EngagementServiceImpl::sanitizeWordItem).toList();
-        return new EngagementRequests.WordChain(categoryLabel, items);
-    }
-
-    private static EngagementRequests.WordItem sanitizeWordItem(EngagementRequests.WordItem item) {
-        if (item == null) throw ProblemType.INVALID_INPUT.because("Word chain contains an invalid clue");
-        String prompt = TextSanitizer.cleanSingleLineWithinLimit(item.prompt(), 200);
-        String answer = TextSanitizer.cleanSingleLineWithinLimit(item.answerText(), 120);
-        if (prompt == null || answer == null) {
-            throw ProblemType.INVALID_INPUT.because("Word chain contains an invalid clue");
-        }
-        return new EngagementRequests.WordItem(prompt, answer);
-    }
-
     private static <T> T requireOutcome(ActionResult<T> result, Outcome expected) {
         if (result.outcome() != expected) throw problem(result.outcome());
         return requirePresent(result.value(), "Redis omitted the engagement result");
@@ -414,6 +309,7 @@ class EngagementServiceImpl implements EngagementService {
             case NOT_QUEUED -> ProblemType.STAGE_FULL.because("Could not start the Micro-Mic pass");
             case ROOM_CLOSED -> ProblemType.VOICE_ROOM_NOT_FOUND.because("Room is closed");
             case INVALID_CHOICE -> ProblemType.INVALID_INPUT.because("Choose an answer from this round");
+            case NOT_DUE -> ProblemType.ACTIVITY_NOT_FOUND.because("The activity timer has not ended");
             case OK, VOTED, DECLINED, SEATED -> throw new IllegalStateException("A successful engagement outcome cannot become a problem");
         };
     }
@@ -428,15 +324,10 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     private void announce(UUID roomId, RoomEventType type, Engagement.Update update) {
-        List<Engagement.ProgressEvent> pending = update.progressEvents();
-        if (pending != null && !pending.isEmpty()) {
-            try {
-                progress.record(pending);
-                engagement.acknowledgeProgress(roomId, pending);
-            } catch (RuntimeException e) {
-                log.warn("Could not persist engagement progress for room {}", roomId, e);
-            }
+        if (type == RoomEventType.ACTIVITY_UPDATED || type == RoomEventType.ACTIVITY_REVEALED
+                || type == RoomEventType.ACTIVITY_CLEARED) {
+            timers.refresh(roomId, update.activity());
         }
-        events.announceEngagement(roomId, type, update);
+        updates.publish(roomId, type, update);
     }
 }

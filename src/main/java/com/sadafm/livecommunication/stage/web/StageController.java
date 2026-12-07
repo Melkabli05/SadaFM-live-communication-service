@@ -38,8 +38,8 @@ class StageController {
     private final EngagementService engagement;
 
     @Get
-    StageResponse getStage(UUID roomId) {
-        return stage.getStage(roomId);
+    StageResponse getStage(UUID roomId, @CurrentUser UUID userId) {
+        return stage.getStage(roomId, userId);
     }
 
     @Post("/join")

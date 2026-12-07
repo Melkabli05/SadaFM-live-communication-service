@@ -100,6 +100,29 @@ for _, value in ipairs(players) do
     previousPoints = value.points
   end
 end
+local function assignRanks(scoreKey, playedKey, rankKey)
+  local entries = {}
+  for _, value in ipairs(players) do
+    if (value[playedKey] or 0) > 0 then
+      table.insert(entries, {player=value, points=value[scoreKey] or 0})
+    end
+  end
+  table.sort(entries, function(left, right)
+    if left.points == right.points then return left.player.userId < right.player.userId end
+    return left.points > right.points
+  end)
+  local previousScore = nil
+  local modeRank = 0
+  for index, entry in ipairs(entries) do
+    if previousScore ~= entry.points then modeRank = index end
+    entry.player[rankKey] = modeRank
+    previousScore = entry.points
+  end
+end
+assignRanks('quizPoints', 'quizRoundsPlayed', 'quizRank')
+assignRanks('wordPoints', 'wordChallengesPlayed', 'wordRank')
+assignRanks('truthsPoints', 'truthsRoundsPlayed', 'truthsRank')
+assignRanks('storyPoints', 'storyLinesCount', 'storyRank')
 return cjson.encode({
   revision=tonumber(redis.call('HGET', KEYS[1], 'revision') or 0), serverNow=tonumber(ARGV[2]),
   activity=activity and publicActivity(cjson.decode(activity)) or nil, poll=poll,

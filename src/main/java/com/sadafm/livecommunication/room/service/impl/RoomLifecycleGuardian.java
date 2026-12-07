@@ -11,6 +11,7 @@ import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
+import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import io.micronaut.runtime.event.annotation.EventListener;
 import io.micronaut.scheduling.annotation.Scheduled;
@@ -36,7 +37,7 @@ class RoomLifecycleGuardian {
 
     private static final Duration RECONCILE_MIN_AGE = Duration.ofMinutes(2);
 
-    private final VoiceRoomServiceImpl voiceRooms;
+    private final VoiceRoomService voiceRooms;
     private final VoiceRoomRepository rooms;
     private final PresenceRepository presence;
     private final LeaseRepository leases;
@@ -47,7 +48,7 @@ class RoomLifecycleGuardian {
 
     @EventListener
     void onHostLeaseExpired(HostLeaseExpired event) {
-        voiceRooms.promoteNextSpeakerOrClose(event.roomId());
+        voiceRooms.handleHostLeaseExpired(event.roomId());
     }
 
     @EventListener

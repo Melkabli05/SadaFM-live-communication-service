@@ -4,7 +4,6 @@ import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
-import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.core.annotation.Nullable;
@@ -14,10 +13,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /** Room lifecycle (create, update, close), active-room validation and keyset-paginated discovery. */
@@ -31,9 +28,6 @@ public interface VoiceRoomService {
 
     /** Open rooms filtered by optional targetLanguage, with speaker and host summaries expanded for the hallway feed. */
     List<VoiceRoomResponse> openRooms(@Nullable String targetLanguage);
-
-    /** The ids of {@code roomIds} the user is banned from (removed by a host): those rooms must not be shown to them. */
-    Set<UUID> bannedRoomIds(@NonNull UUID userId, @NonNull Collection<UUID> roomIds);
 
     VoiceRoomResponse getRoom(@NonNull UUID roomId, boolean expandSpeakers);
 
@@ -60,6 +54,9 @@ public interface VoiceRoomService {
 
     void handleHostExit(@NonNull UUID roomId, @NonNull UUID hostId, @Nullable UUID successorUserId, boolean abruptExpiry);
 
+    /** Applies host succession or closes the room after the host's reconnect lease expires. */
+    void handleHostLeaseExpired(@NonNull UUID roomId);
+
     /** The ids of the rooms that are open right now. */
     List<UUID> openRoomIds();
 
@@ -75,12 +72,6 @@ public interface VoiceRoomService {
     RoomSessionResponse sessionFor(@NonNull VoiceRoom room, @NonNull UUID userId, boolean onStage);
 
     RoomSessionResponse sessionFor(@NonNull VoiceRoom room, @NonNull UUID userId, boolean onStage, boolean isModerator);
-
-    /** Whether {@code userId} is currently present in any active voice room. */
-    UserLivePresenceResponse getUserPresence(@NonNull UUID userId);
-
-    /** Batch lookup of live-room presence for multiple users. */
-    List<UserLivePresenceResponse> getBatchPresence(@NonNull Collection<UUID> userIds);
 
     /** Idempotent closure used by LiveKit room_finished webhooks, expiry timers, and reconciliation. */
     void closeRoomIfActive(@NonNull UUID roomId);

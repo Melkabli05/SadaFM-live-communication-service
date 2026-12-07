@@ -68,5 +68,5 @@ public interface StageService {
      */
     void updateNetworkMode(@NonNull UUID roomId, @NonNull UUID userId, @Valid @NotNull NetworkModeRequest request);
 
-    StageResponse getStage(@NonNull UUID roomId);
+    StageResponse getStage(@NonNull UUID roomId, @NonNull UUID userId);
 }

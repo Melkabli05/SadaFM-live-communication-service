@@ -8,6 +8,7 @@ import com.sadafm.livecommunication.room.dto.request.TransferHostRequest;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.service.RoomPresenceService;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;
@@ -49,6 +50,7 @@ import java.util.UUID;
 class VoiceRoomController {
 
     private final VoiceRoomService rooms;
+    private final RoomPresenceService roomPresence;
 
     @Post
     HttpResponse<RoomSessionResponse> createRoom(@CurrentUser UUID userId, @Body @Valid CreateVoiceRoomRequest request) {
@@ -69,7 +71,7 @@ class VoiceRoomController {
                                                     @Nullable @QueryValue String expand) {
         CursoredPage<VoiceRoomResponse> page = rooms.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, "speakers".equalsIgnoreCase(expand));
         // The list itself is shared and cached; bans are per-user, so they are filtered here, after the cache.
-        Set<UUID> banned = rooms.bannedRoomIds(userId, page.getContent().stream().map(VoiceRoomResponse::id).toList());
+        Set<UUID> banned = roomPresence.bannedRoomIds(userId, page.getContent().stream().map(VoiceRoomResponse::id).toList());
         if (banned.isEmpty()) {
             return page;
         }
@@ -115,11 +117,11 @@ class VoiceRoomController {
 
     @Get("/presence/{userId}")
     UserLivePresenceResponse getUserPresence(UUID userId) {
-        return rooms.getUserPresence(userId);
+        return roomPresence.getUserPresence(userId);
     }
 
     @Post("/presence/batch")
     List<UserLivePresenceResponse> getBatchPresence(@Body @Valid BatchPresenceRequest request) {
-        return rooms.getBatchPresence(request.userIds());
+        return roomPresence.getBatchPresence(request.userIds());
     }
 }

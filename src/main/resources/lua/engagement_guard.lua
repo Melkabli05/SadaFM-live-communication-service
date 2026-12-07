@@ -9,7 +9,8 @@ if not host then return {'ROOM_CLOSED'} end
 local function present(id)
   return tonumber(redis.call('ZSCORE', KEYS[2], id) or 0) >= cutoff
 end
-if not present(user) then return {'NOT_IN_ROOM'} end
+local timerActor = action == 'timer' and data.system == true
+if not timerActor and not present(user) then return {'NOT_IN_ROOM'} end
 local moderator = user == host or redis.call('SISMEMBER', KEYS[3], user) == 1
 local function seated(id)
   return redis.call('ZSCORE', KEYS[4], id) ~= false
@@ -66,9 +67,28 @@ local function roomGamification()
     return left.points > right.points
   end)
   local leaderboard = {}
+  local function assignRanks(scoreKey, playedKey, rankKey)
+    local entries = {}
+    for _, value in ipairs(players) do
+      if (value[playedKey] or 0) > 0 then
+        table.insert(entries, {player=value, points=value[scoreKey] or 0})
+      end
+    end
+    table.sort(entries, function(left, right)
+      if left.points == right.points then return left.player.userId < right.player.userId end
+      return left.points > right.points
+    end)
+    local previousPoints = nil
+    local rank = 0
+    for index, entry in ipairs(entries) do
+      if previousPoints ~= entry.points then rank = index end
+      entry.player[rankKey] = rank
+      previousPoints = entry.points
+    end
+  end
   local scoredPlayers = 0
-  local rank = 0
   local previousPoints = nil
+  local rank = 0
   for _, value in ipairs(players) do
     if value.points > 0 then
       scoredPlayers = scoredPlayers + 1
@@ -77,6 +97,10 @@ local function roomGamification()
       previousPoints = value.points
     end
   end
+  assignRanks('quizPoints', 'quizRoundsPlayed', 'quizRank')
+  assignRanks('wordPoints', 'wordChallengesPlayed', 'wordRank')
+  assignRanks('truthsPoints', 'truthsRoundsPlayed', 'truthsRank')
+  assignRanks('storyPoints', 'storyLinesCount', 'storyRank')
   return {players=players, leaderboard=leaderboard}
 end
 

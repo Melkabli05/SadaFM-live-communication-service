@@ -71,7 +71,9 @@ public final class Engagement {
                               int truthsBluffWinsCount, int pollsVotedCount, int storyPoints, int storyLinesCount,
                               int hotSeatTurnsCount, int wordPoints, int wordSolvesCount,
                               int wordStreak, int wordBestStreak, @Nullable Double wordFastestSolveSec,
-                              int quizRoundsPlayed, int truthsRoundsPlayed, int wordChallengesPlayed) {}
+                              int quizRoundsPlayed, int truthsRoundsPlayed, int wordChallengesPlayed,
+                              @Nullable Integer quizRank, @Nullable Integer wordRank,
+                              @Nullable Integer truthsRank, @Nullable Integer storyRank) {}
 
     @Serdeable
     public record LeaderboardEntry(UUID userId, int rank, int points) {}

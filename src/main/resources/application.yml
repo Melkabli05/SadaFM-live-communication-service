@@ -46,9 +46,12 @@ micronaut:
     room-metadata:
       expire-after-write: 10s
       maximum-size: 5000
-    active-rooms-feed:
+    room-feed:
       expire-after-write: 2s
       maximum-size: 500
+    active-room-ids:
+      expire-after-write: 2s
+      maximum-size: 1
 
 # PostgreSQL and Redis connections are intentionally NOT configured here:
 #  - locally (./gradlew run, tests) Micronaut Test Resources starts containers for them;

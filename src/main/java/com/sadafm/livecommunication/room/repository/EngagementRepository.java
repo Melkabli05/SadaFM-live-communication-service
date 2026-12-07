@@ -24,7 +24,7 @@ public class EngagementRepository extends RedisRepository {
     public enum Outcome {
         OK, VOTED, DECLINED, SEATED, FORBIDDEN, TURN_LOCKED, HOST_ONLY, NOT_IN_ROOM, ABSENT, NOT_SEATED, FULL,
         ON_STAGE, TOO_FAST, MIC_INVITE_TOO_FAST, POLL_TOO_FAST, CHOICE_TOO_FAST, GUESS_TOO_FAST,
-        ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE
+        ROUND_CHANGED, NO_INVITE, NOT_QUEUED, ROOM_CLOSED, INVALID_CHOICE, NOT_DUE
     }
 
     public record ActionResult<T>(Outcome outcome, @Nullable T value) {}
@@ -128,16 +128,6 @@ public class EngagementRepository extends RedisRepository {
                 data("id", activityId.toString()), Engagement.Update.class);
     }
 
-    public ActionResult<Engagement.Update> advanceQuizChain(UUID roomId, UUID userId, UUID activityId) {
-        return runJson(activity, roomId, userId, userId, "quiz-next", data(
-                "id", activityId.toString(), "nextId", UUID.randomUUID().toString()), Engagement.Update.class);
-    }
-
-    public ActionResult<Engagement.Update> stopQuizChain(UUID roomId, UUID userId, UUID activityId) {
-        return runJson(activity, roomId, userId, userId, "quiz-stop", data(
-                "id", activityId.toString()), Engagement.Update.class);
-    }
-
     public ActionResult<Engagement.Update> advanceWordChain(UUID roomId, UUID userId, UUID activityId) {
         return runJson(activity, roomId, userId, userId, "word-next", data(
                 "id", activityId.toString(), "nextId", UUID.randomUUID().toString()), Engagement.Update.class);
@@ -153,6 +143,12 @@ public class EngagementRepository extends RedisRepository {
         data.put("id", string(id));
         data.put("speakerUserId", string(speakerUserId));
         return runJson(activity, roomId, userId, userId, action, data, Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> advanceTimer(UUID roomId, UUID hostId, UUID activityId,
+                                                        String phase, long deadline) {
+        return runJson(activity, roomId, hostId, hostId, "timer", data("id", activityId.toString(),
+                "phase", phase, "deadline", deadline, "system", true), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> submit(UUID roomId, UUID userId, UUID id, List<String> statements,

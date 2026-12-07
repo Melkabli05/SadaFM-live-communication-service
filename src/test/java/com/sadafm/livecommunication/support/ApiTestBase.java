@@ -43,7 +43,7 @@ public abstract class ApiTestBase implements TestPropertyProvider {
     protected FakeLiveKitGateway gateway;
 
     @Inject
-    VoiceRoomRepository rooms;
+    protected VoiceRoomRepository rooms;
 
     protected BlockingHttpClient http;
 
@@ -139,7 +139,8 @@ public abstract class ApiTestBase implements TestPropertyProvider {
     }
 
     protected Map<String, Object> getStage(String roomId) {
-        return http.retrieve(HttpRequest.GET(path(roomId, "/stage")), MAP);
+        UUID hostId = rooms.findById(UUID.fromString(roomId)).orElseThrow().hostId();
+        return http.retrieve(HttpRequest.GET(path(roomId, "/stage")).bearerAuth(FakeAuth0.tokenFor(hostId)), MAP);
     }
 
     protected Map<String, Object> getRoom(String roomId) {

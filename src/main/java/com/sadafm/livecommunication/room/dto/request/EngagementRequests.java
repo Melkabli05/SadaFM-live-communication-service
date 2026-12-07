@@ -15,6 +15,9 @@ public final class EngagementRequests {
 
     private EngagementRequests() {}
 
+    @Serdeable public record QuizPackSelection(@NotBlank @Size(max=60) String packId,
+            @NotNull @Size(min=1,max=MAX_QUIZ_CHAIN_ROUNDS) List<@NotBlank @Size(max=80) String> questionIds) {}
+
     @Serdeable public record Start(@NotNull Mode type, @Nullable @Size(max=200) String prompt,
             @Nullable @Size(max=160) String stem, @Nullable UUID speakerUserId,
             @Nullable @Min(15) @Max(300) Integer durationSeconds,
@@ -25,7 +28,16 @@ public final class EngagementRequests {
             @Nullable @Valid QuizChain quizChain,
             @Nullable @Valid WordChain wordChain,
             @Nullable @Valid SourceReference source,
-            @Nullable @Pattern(regexp="flag-(00[1-9]|0[1-9][0-9]|100)") String flagAssetId) {}
+            @Nullable @Pattern(regexp="flag-(00[1-9]|0[1-9][0-9]|100)") String flagAssetId,
+            @Nullable @Valid QuizPackSelection quizPackSelection) {
+        public Start(Mode type, String prompt, String stem, UUID speakerUserId, Integer durationSeconds,
+                     List<String> statements, Integer oddIndex, String oddExplanation, List<String> options,
+                     Integer answerIndex, String answerText, QuizChain quizChain, WordChain wordChain,
+                     SourceReference source, String flagAssetId) {
+            this(type, prompt, stem, speakerUserId, durationSeconds, statements, oddIndex, oddExplanation,
+                    options, answerIndex, answerText, quizChain, wordChain, source, flagAssetId, null);
+        }
+    }
     @Serdeable public record QuizChain(@NotBlank @Size(max=80) String categoryLabel,
             @NotNull @Size(min=1,max=MAX_QUIZ_CHAIN_QUEUE_ITEMS) List<@NotNull @Valid QuizItem> items) {}
     @Serdeable public record QuizItem(@NotBlank @Size(max=200) String prompt,

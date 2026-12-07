@@ -52,6 +52,12 @@ class RoomFeedImpl implements RoomFeed {
     }
 
     @Override
+    public void updatedAndWait(VoiceRoomResponse room) {
+        bus.publish(RoomFeedEvent.updated(hasWatchers() ? speakerExpander.expand(room) : room))
+                .toCompletableFuture().join();
+    }
+
+    @Override
     public void closed(UUID roomId) {
         publish(RoomFeedEvent.closed(roomId));
     }

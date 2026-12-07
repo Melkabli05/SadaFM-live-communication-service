@@ -1,7 +1,6 @@
 package com.sadafm.livecommunication.participant.service.impl;
 
 import com.sadafm.livecommunication.media.integration.LiveKitGateway;
-import com.sadafm.livecommunication.media.util.LiveKitParticipantAttributes;
 import com.sadafm.livecommunication.participant.domain.AudiencePage;
 import com.sadafm.livecommunication.participant.domain.Participant;
 import com.sadafm.livecommunication.participant.dto.ParticipantMapper;
@@ -19,9 +18,11 @@ import com.sadafm.livecommunication.room.domain.RoomAuthority;
 import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.RoomMapper;
+import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
+import com.sadafm.livecommunication.room.service.RoomParticipantAttributes;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
@@ -56,7 +57,8 @@ class ParticipantServiceImpl implements ParticipantService {
     private final ParticipantMapper participantMapper;
     private final RoomAccessValidator access;
     private final RoomEvents events;
-    private final com.sadafm.livecommunication.room.repository.EngagementRepository engagement;
+    private final RoomParticipantAttributes participantAttributes;
+    private final EngagementRepository engagement;
     private final HotSeatMicrophonePolicy microphonePolicy;
 
     @Override
@@ -83,19 +85,14 @@ class ParticipantServiceImpl implements ParticipantService {
                 : (stage.isQueued(roomId, userId) ? "QUEUED" : "AUDIENCE");
         Long seatJoinedAt = join.onStage() ? stage.seatJoinedAtMillis(roomId, userId).orElse(null) : null;
         var profile = join.joiningProfile();
-        Map<String, String> attributes = LiveKitParticipantAttributes.create(
+        Map<String, String> attributes = participantAttributes.create(
+                roomId,
+                userId,
                 authority,
                 position,
-                profile != null ? profile.displayName() : null,
-                profile != null ? profile.avatarUrl() : null,
-                seatJoinedAt);
-        var seatPass = engagement.seatPass(roomId, userId);
-        if (seatPass != null && join.onStage()) {
-            var withSeatMode = new java.util.LinkedHashMap<>(attributes);
-            withSeatMode.put("seatMode", "MICRO_MIC");
-            withSeatMode.put("softExpiresAt", Long.toString(seatPass.softExpiresAt()));
-            attributes = Map.copyOf(withSeatMode);
-        }
+                profile,
+                seatJoinedAt,
+                join.onStage());
 
         return new RoomSessionResponse(
                 roomMapper.toResponse(room, join.stats()),
@@ -175,8 +172,9 @@ class ParticipantServiceImpl implements ParticipantService {
     public void kickParticipant(UUID roomId, UUID hostId, UUID targetUserId) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireCanKick(room, hostId, targetUserId);
-        gateway.removeParticipant(roomId, targetUserId);
+        access.requireInRoom(roomId, targetUserId);
         presence.ban(roomId, targetUserId);
+        gateway.removeParticipant(roomId, targetUserId);
         leaveRoom(roomId, targetUserId);
         log.info("Host {} kicked participant {} from room {}", hostId, targetUserId, roomId);
     }

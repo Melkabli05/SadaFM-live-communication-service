@@ -31,12 +31,26 @@ local function closeWordRound()
     end
   end
 end
+if action == 'timer' then
+  if not timerActor or not activity or activity.id ~= data.id then return {'ROUND_CHANGED'} end
+  local deadline = tonumber(data.deadline)
+  if not deadline or now < deadline then return {'NOT_DUE'} end
+  if data.phase == 'QUIZ_REVEAL' and activity.type == 'QUIZ_ROUND' and not activity.revealed
+      and tonumber(activity.endsAt) == deadline then
+    action = 'reveal'
+  elseif data.phase == 'QUIZ_REVIEW' and activity.type == 'QUIZ_ROUND' and activity.revealed
+      and tonumber(activity.quizReviewEndsAt) == deadline then
+    action = activity.quizChain and #activity.quizChain.queue > 0 and 'quiz-next' or 'quiz-finish'
+  else
+    return {'ROUND_CHANGED'}
+  end
+end
 if action == 'start' then
   if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
   local durationSeconds = optional(data.durationSeconds)
   if durationSeconds and user ~= host then return {'HOST_ONLY'} end
-  if data.type == 'QUIZ_ROUND' and not durationSeconds then durationSeconds = 30 end
-  if data.type == 'WORD_CHALLENGE' and not durationSeconds then durationSeconds = 30 end
+  if data.type == 'QUIZ_ROUND' and not durationSeconds then durationSeconds = 15 end
+  if data.type == 'WORD_CHALLENGE' and not durationSeconds then durationSeconds = 15 end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   closeWordRound()
@@ -113,13 +127,17 @@ elseif action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not m
 end
 if not activity and action ~= 'clear' then return {'ROUND_CHANGED'} end
 if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND_CHANGED'} end
-if action == 'clear' then
+if action == 'clear' or action == 'quiz-finish' then
+  if action == 'quiz-finish' and not timerActor then return {'FORBIDDEN'} end
   closeWordRound()
   redis.call('DEL', activityKey, votes)
   activity = nil
   queueProgressEvents(progressEvents)
   return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil,
     gamification=roomGamification(), progressEvents=pendingProgressEvents()})}
+end
+if action == 'reveal' and activity.type == 'QUIZ_ROUND' and not timerActor then
+  return {'FORBIDDEN'}
 end
 if action == 'story-line' then
   if activity.type ~= 'FINISH_SENTENCE' or not seated(user) then return {'ROUND_CHANGED'} end
@@ -225,21 +243,17 @@ if action == 'word-hint' then
   activity.canRevealWordHint = nextCount < #masks - 2
   return save()
 end
-if action == 'quiz-stop' then
-  if activity.type ~= 'QUIZ_ROUND' or not activity.quizChain then return {'ROUND_CHANGED'} end
-  activity.quizChain = nil
-  activity.quizReviewEndsAt = nil
-  return save()
-end
 if action == 'word-stop' then
   if activity.type ~= 'WORD_CHALLENGE' or not activity.wordChain then return {'ROUND_CHANGED'} end
   activity.wordChain = nil
   return save()
 end
 if action == 'quiz-next' then
+  if not timerActor then return {'FORBIDDEN'} end
   if activity.type ~= 'QUIZ_ROUND' or not activity.revealed or not activity.quizChain or #activity.quizChain.queue == 0 then
     return {'ROUND_CHANGED'}
   end
+  if activity.quizReviewEndsAt and now < activity.quizReviewEndsAt then return {'NOT_DUE'} end
   local chain = activity.quizChain
   local nextQuiz = table.remove(chain.queue, 1)
   redis.call('DEL', votes)
@@ -365,6 +379,7 @@ if action == 'guess' then
   redis.call('EXPIRE', votes, ttl)
   return saveGuess()
 end
+if activity.type == 'QUIZ_ROUND' and activity.endsAt and now < activity.endsAt then return {'NOT_DUE'} end
 if not moderator and activity.authorId ~= user then return {'FORBIDDEN'} end
 if activity.type == 'WORD_CHALLENGE' then closeWordRound() end
 local answerIndex = tonumber(redis.call('HGET', votes, 'answer'))

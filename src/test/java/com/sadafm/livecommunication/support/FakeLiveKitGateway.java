@@ -7,10 +7,12 @@ import io.micronaut.context.annotation.Replaces;
 import jakarta.inject.Singleton;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Stands in for LiveKit in tests: records what the application asked the media server to do. */
 @Singleton
@@ -26,8 +28,12 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public record Removal(UUID roomId, UUID userId) {
     }
 
+    public record AttributeUpdate(UUID roomId, UUID userId, java.util.Map<String, String> attributes) {
+    }
+
     /** When set, {@link #createRoom} fails with it, to test what happens if the media server is down. */
     public volatile RuntimeException createRoomFailure;
+    public volatile RuntimeException updateParticipantAttributesFailure;
 
     /** While set, deleting a room waits for it to be counted down: a media server that is slow to answer. */
     public volatile java.util.concurrent.CountDownLatch deleteRoomGate;
@@ -42,10 +48,13 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     public final List<SubscriptionChange> subscriptionChanges = new CopyOnWriteArrayList<>();
     public final List<Removal> mutes = new CopyOnWriteArrayList<>();
     public final List<Removal> removals = new CopyOnWriteArrayList<>();
+    public final List<AttributeUpdate> attributeUpdates = new CopyOnWriteArrayList<>();
     public final Set<Removal> connectedParticipants = ConcurrentHashMap.newKeySet();
+    public final AtomicInteger participantConnectionChecks = new AtomicInteger();
 
     public void reset() {
         createRoomFailure = null;
+        updateParticipantAttributesFailure = null;
         events.clear();
         targetedEvents.clear();
         deleteRoomGate = null;
@@ -56,8 +65,10 @@ public class FakeLiveKitGateway implements LiveKitGateway {
         permissionChanges.clear();
         subscriptionChanges.clear();
         removals.clear();
+        attributeUpdates.clear();
         mutes.clear();
         connectedParticipants.clear();
+        participantConnectionChecks.set(0);
     }
 
     @Override
@@ -83,6 +94,7 @@ public class FakeLiveKitGateway implements LiveKitGateway {
 
     @Override
     public boolean isParticipantConnected(UUID roomId, UUID userId) {
+        participantConnectionChecks.incrementAndGet();
         return connectedParticipants.contains(new Removal(roomId, userId));
     }
 
@@ -109,6 +121,14 @@ public class FakeLiveKitGateway implements LiveKitGateway {
     @Override
     public void setPublishPermission(UUID roomId, UUID userId, boolean canPublish) {
         permissionChanges.add(new PermissionChange(roomId, userId, canPublish));
+    }
+
+    @Override
+    public void updateParticipantAttributes(UUID roomId, UUID userId, Map<String, String> attributes) {
+        if (updateParticipantAttributesFailure != null) {
+            throw updateParticipantAttributesFailure;
+        }
+        attributeUpdates.add(new AttributeUpdate(roomId, userId, Map.copyOf(attributes)));
     }
 
     /** Like the real gateway, an empty list is a no-op. */

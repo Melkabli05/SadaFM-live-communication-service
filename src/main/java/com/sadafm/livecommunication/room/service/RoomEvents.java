@@ -99,6 +99,23 @@ public class RoomEvents {
                 null, null, null, settings, null, null, null));
     }
 
+    public void announceSettingsAndWait(UUID roomId, RoomSettings settings) {
+        gateway.broadcastRoomEventAndWait(new RoomRealtimeEvent(RoomEventType.ROOM_UPDATED, roomId, null, clock.instant(),
+                null, null, null, settings, null, null, null));
+    }
+
+    public void announceAndWait(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
+        gateway.broadcastRoomEventAndWait(new RoomRealtimeEvent(type, roomId, targetUserId, clock.instant(),
+                null, null, null, null, null, null, null));
+    }
+
+    public void announceStageAndWait(UUID roomId, RoomEventType type, @Nullable UUID targetUserId) {
+        var at = clock.instant();
+        gateway.broadcastRoomEventAndWait(new RoomRealtimeEvent(type, roomId, targetUserId, at,
+                stage.snapshot(roomId), null, null, null, null, null, null));
+        pending.computeIfAbsent(roomId, id -> new Pending());
+    }
+
     public void announceParticipantProfileUpdate(UUID roomId, UUID userId, String avatarUrl) {
         gateway.broadcastRoomEvent(new RoomRealtimeEvent(RoomEventType.PARTICIPANT_PROFILE_UPDATED, roomId, userId, clock.instant(),
                 null, null, null, null, new ParticipantProfileUpdate(userId, avatarUrl), null, null));

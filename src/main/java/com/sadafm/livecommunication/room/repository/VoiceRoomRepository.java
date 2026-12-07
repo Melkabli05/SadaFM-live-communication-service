@@ -39,6 +39,8 @@ public interface VoiceRoomRepository extends CrudRepository<VoiceRoom, UUID> {
 
     Optional<VoiceRoom> findByIdAndStatus(UUID id, VoiceRoomStatus status);
 
+    Optional<VoiceRoom> findByIdAndStatusForUpdate(UUID id, VoiceRoomStatus status);
+
     /**
      * Keyset ("seek") pagination: Micronaut Data turns the cursor into {@code WHERE (created_at, id) < (?, ?)}, so
      * deep pages cost the same as the first and are stable while rooms are created and closed. The sort (newest

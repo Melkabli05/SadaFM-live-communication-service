@@ -399,7 +399,7 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
 
     @Test
     @SuppressWarnings("unchecked")
-    void quizAndWordAnswersStayPrivateUntilTheHostRevealsThem() {
+    void quizAnswersStayPrivateForServerRevealAndWordAnswersCanBeRevealedByHost() {
         String roomId = createRoom("host", "Quick quiz", 3);
         join(roomId, "host");
         join(roomId, "guest");
@@ -432,13 +432,9 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
                 Map.of("id", activityId, "choice", 4)));
         assertEquals(HttpStatus.BAD_REQUEST, invalidChoice.getStatus());
 
-        var revealed = postJson(roomId, "/activity/reveal", "host", Map.of("id", activityId));
-        Map<String, Object> revealUpdate = (Map<String, Object>) revealed.body();
-        Map<String, Object> revealedActivity = (Map<String, Object>) revealUpdate.get("activity");
-        assertEquals(3, revealedActivity.get("answerIndex"));
-        assertEquals(List.of(0, 0, 0, 1), revealedActivity.get("counts"));
-        assertTrue(
-                ((Number) revealedActivity.get("quizReviewEndsAt")).longValue() > System.currentTimeMillis());
+        var manualQuizReveal = assertThrows(HttpClientResponseException.class, () -> postJson(roomId,
+                "/activity/reveal", "host", Map.of("id", activityId)));
+        assertEquals(HttpStatus.FORBIDDEN, manualQuizReveal.getStatus());
 
         var wordStarted = postJson(roomId, "/activity", "host", Map.of(
                 "type", "WORD_CHALLENGE", "prompt", "A vehicle that runs on rails.", "answerText", "train"));
@@ -539,6 +535,8 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(2, firstProgress.get("totalCount"));
         assertEquals(1, firstProgress.get("remainingCount"));
         assertEquals("Science & Nature", firstProgress.get("categoryLabel"));
+        assertEquals(15_000L, ((Number) startedActivity.get("endsAt")).longValue()
+                - ((Number) startedActivity.get("startedAt")).longValue());
         assertFalse(firstProgress.containsKey("items"));
         assertFalse(startedActivity.containsKey("answerIndex"));
 
@@ -549,27 +547,12 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(1, guestProgress.get("remainingCount"));
         assertFalse(guestProgress.containsKey("items"));
 
-        var forbiddenAdvance = assertThrows(HttpClientResponseException.class, () -> postJson(roomId,
-                "/activity/quiz-chain/next", "guest", Map.of("id", firstActivityId)));
-        assertEquals(HttpStatus.FORBIDDEN, forbiddenAdvance.getStatus());
-
-        var advanced = postJson(roomId, "/activity/quiz-chain/next", "host", Map.of("id", firstActivityId));
-        Map<String, Object> advancedUpdate = (Map<String, Object>) advanced.body();
-        Map<String, Object> nextActivity = (Map<String, Object>) advancedUpdate.get("activity");
-        Map<String, Object> nextProgress = (Map<String, Object>) nextActivity.get("quizChain");
-        assertEquals("Which planet is closest to the Sun?", nextActivity.get("prompt"));
-        assertEquals(2, nextProgress.get("currentNumber"));
-        assertEquals(2, nextProgress.get("totalCount"));
-        assertEquals(0, nextProgress.get("remainingCount"));
-        assertFalse(nextActivity.containsKey("answerIndex"));
-        assertFalse(nextActivity.containsKey("counts"));
-
-        var stopped = postJson(roomId, "/activity/quiz-chain/stop", "host",
-                Map.of("id", nextActivity.get("id")));
-        Map<String, Object> stoppedUpdate = (Map<String, Object>) stopped.body();
-        Map<String, Object> stoppedActivity = (Map<String, Object>) stoppedUpdate.get("activity");
-        assertEquals("Which planet is closest to the Sun?", stoppedActivity.get("prompt"));
-        assertFalse(stoppedActivity.containsKey("quizChain"));
+        var clientAdvance = assertThrows(HttpClientResponseException.class, () -> postJson(roomId,
+                "/activity/quiz-chain/next", "host", Map.of("id", firstActivityId)));
+        assertEquals(HttpStatus.NOT_FOUND, clientAdvance.getStatus());
+        var clientStop = assertThrows(HttpClientResponseException.class, () -> postJson(roomId,
+                "/activity/quiz-chain/stop", "host", Map.of("id", firstActivityId)));
+        assertEquals(HttpStatus.NOT_FOUND, clientStop.getStatus());
     }
 
     @Test
@@ -712,6 +695,36 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         assertEquals(new HashSet<>(ids("host")), speakers(roomId));
         assertTrue(gateway.permissionChanges.contains(new PermissionChange(uuid(roomId), id("bob"), false)));
         assertProblem(HttpStatus.FORBIDDEN, "host-cannot-leave-stage", () -> postEmpty(roomId, "/stage/demote/" + id("host"), "host"));
+    }
+
+    @Test
+    void cachedRoomSnapshotsAreNotUsedToAuthorizeStageActions() {
+        String roomId = createRoom("host", "Fresh authority", 3);
+        join(roomId, "host");
+        join(roomId, "alice");
+        join(roomId, "guest");
+        getRoom(roomId);
+
+        var storedRoom = rooms.findById(uuid(roomId)).orElseThrow();
+        rooms.update(storedRoom.withHost(id("alice")));
+
+        assertProblem(HttpStatus.FORBIDDEN, "not-room-moderator",
+                () -> postEmpty(roomId, "/stage/invite/" + id("guest"), "host"));
+    }
+
+    @Test
+    void unauthorizedMicInviteDoesNotQueryLiveKitForTargetPresence() {
+        String roomId = createRoom("host", "Private invite", 3);
+        join(roomId, "host");
+        join(roomId, "member");
+        join(roomId, "guest");
+        gateway.connectedParticipants.add(new Removal(uuid(roomId), id("guest")));
+        gateway.participantConnectionChecks.set(0);
+
+        assertProblem(HttpStatus.FORBIDDEN, "not-room-moderator", () -> postJson(roomId,
+                "/stage/invite/" + id("guest"), "member", Map.of("note", "Want to join the conversation?")));
+
+        assertEquals(0, gateway.participantConnectionChecks.get());
     }
 
     @Test

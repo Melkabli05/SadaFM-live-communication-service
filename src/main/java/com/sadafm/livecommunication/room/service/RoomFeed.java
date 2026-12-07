@@ -20,6 +20,10 @@ public interface RoomFeed {
 
     void updated(VoiceRoomResponse room);
 
+    default void updatedAndWait(VoiceRoomResponse room) {
+        updated(room);
+    }
+
     void closed(UUID roomId);
 
     void stats(UUID roomId, RoomLiveStats live);

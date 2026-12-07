@@ -33,9 +33,13 @@ class RoomAccessValidatorImpl implements RoomAccessValidator {
 
     @Override
     public void requireModeratorOrHost(VoiceRoom room, UUID userId, String action) {
-        if (!room.isHost(userId) && !stage.isModerator(room.id(), userId)) {
+        if (room.isHost(userId)) {
+            return;
+        }
+        if (!stage.isModerator(room.id(), userId)) {
             throw ProblemType.NOT_ROOM_MODERATOR.because("Only the room host or a moderator can " + action);
         }
+        requireInRoom(room.id(), userId);
     }
 
     @Override

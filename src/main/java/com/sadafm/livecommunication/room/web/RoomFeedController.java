@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.web;
 import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomFeed;
+import com.sadafm.livecommunication.room.service.RoomPresenceService;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;
@@ -45,11 +46,14 @@ class RoomFeedController {
 
     private final RoomFeed feed;
     private final VoiceRoomService rooms;
+    private final RoomPresenceService roomPresence;
     private final Scheduler blocking;
 
-    RoomFeedController(RoomFeed feed, VoiceRoomService rooms, @Named(TaskExecutors.BLOCKING) ExecutorService executor) {
+    RoomFeedController(RoomFeed feed, VoiceRoomService rooms, RoomPresenceService roomPresence,
+                       @Named(TaskExecutors.BLOCKING) ExecutorService executor) {
         this.feed = feed;
         this.rooms = rooms;
+        this.roomPresence = roomPresence;
         this.blocking = Schedulers.fromExecutor(executor);
     }
 
@@ -70,7 +74,7 @@ class RoomFeedController {
             Disposable listening = missed.connect();
             return Mono.fromCallable(() -> {
                         List<VoiceRoomResponse> open = rooms.openRooms(filter);
-                        bannedRoomIds.addAll(rooms.bannedRoomIds(userId, open.stream().map(VoiceRoomResponse::id).toList()));
+                        bannedRoomIds.addAll(roomPresence.bannedRoomIds(userId, open.stream().map(VoiceRoomResponse::id).toList()));
                         List<VoiceRoomResponse> visible = open.stream()
                                 .filter(room -> !bannedRoomIds.contains(room.id()))
                                 .toList();

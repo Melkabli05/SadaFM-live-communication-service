@@ -88,6 +88,11 @@ public interface LiveKitGateway {
      */
     void broadcastRoomEvent(@NonNull RoomRealtimeEvent event);
 
+    /** Waits for LiveKit to accept a room event, so durable callers can retry a failed send. */
+    default void broadcastRoomEventAndWait(@NonNull RoomRealtimeEvent event) {
+        broadcastRoomEvent(event);
+    }
+
     /**
      * Pushes an ephemeral room event to a single participant over LiveKit's reliable data channel ({@code destinationIdentities}).
      * Never persisted in PostgreSQL and never triggers offline Web Push.

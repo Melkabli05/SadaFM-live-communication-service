@@ -59,6 +59,8 @@ public class StageRepository extends RedisRepository {
     private final LuaScript claimSeatScript;
     private final LuaScript inviteScript;
     private final LuaScript acceptInviteScript;
+    private final LuaScript cancelInviteScript;
+    private final LuaScript clearRequestsScript;
     private final LuaScript releaseAndPromoteScript;
 
     public StageRepository(StatefulRedisConnection<String, String> connection,
@@ -74,6 +76,8 @@ public class StageRepository extends RedisRepository {
         this.claimSeatScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/claim_stage_seat.lua");
         this.inviteScript = LuaScript.load(resources, "lua/invite_to_stage.lua");
         this.acceptInviteScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/accept_stage_invite.lua");
+        this.cancelInviteScript = LuaScript.load(resources, "lua/cancel_stage_invite.lua");
+        this.clearRequestsScript = LuaScript.load(resources, "lua/clear_stage_requests.lua");
         this.releaseAndPromoteScript = LuaScript.load(resources, "lua/release_and_promote.lua");
     }
 
@@ -171,25 +175,16 @@ public class StageRepository extends RedisRepository {
     }
 
     public boolean cancelInvite(UUID roomId, UUID userId) {
-        String id = userId.toString();
-        RedisAsyncCommands<String, String> async = connection.async();
-        RedisFuture<Long> removedFromZset = async.zrem(invitesKey(roomId), id);
-        RedisFuture<Long> removedKey = async.del(inviteKey(roomId, userId));
-        await(removedFromZset, removedKey);
-        return removedFromZset.toCompletableFuture().join() > 0 || removedKey.toCompletableFuture().join() > 0;
+        Long removed = cancelInviteScript.execute(redis(), ScriptOutputType.INTEGER,
+                new String[]{invitesKey(roomId), inviteKey(roomId, userId)}, userId.toString());
+        return removed > 0;
     }
 
     /** Removes any stale raised hand and pending stage invite for the user. */
     public boolean clearStageRequestsForUser(UUID roomId, UUID userId) {
-        String id = userId.toString();
-        RedisAsyncCommands<String, String> async = connection.async();
-        RedisFuture<Long> removedHand = async.zrem(queueKey(roomId), id);
-        RedisFuture<Long> removedInvite = async.zrem(invitesKey(roomId), id);
-        RedisFuture<Long> removedKey = async.del(inviteKey(roomId, userId));
-        await(removedHand, removedInvite, removedKey);
-        return removedHand.toCompletableFuture().join() > 0
-                || removedInvite.toCompletableFuture().join() > 0
-                || removedKey.toCompletableFuture().join() > 0;
+        Long removed = clearRequestsScript.execute(redis(), ScriptOutputType.INTEGER,
+                new String[]{queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId)}, userId.toString());
+        return removed > 0;
     }
 
     public boolean removeExpiredInvite(UUID roomId, UUID userId) {
