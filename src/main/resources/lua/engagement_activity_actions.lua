@@ -390,7 +390,7 @@ elseif activity.type == 'TWO_TRUTHS' then
 end
 activity.revealed = true
 if activity.type == 'QUIZ_ROUND' then
-  activity.quizReviewEndsAt = now + 4000
+  activity.quizReviewEndsAt = now + 2000
 end
 if guessable then
   local optionCount = activity.options and #activity.options or #activity.statements
