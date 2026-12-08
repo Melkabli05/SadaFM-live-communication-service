@@ -148,7 +148,8 @@ public class EngagementRepository extends RedisRepository {
     public ActionResult<Engagement.Update> advanceTimer(UUID roomId, UUID hostId, UUID activityId,
                                                         String phase, long deadline) {
         return runJson(activity, roomId, hostId, hostId, "timer", data("id", activityId.toString(),
-                "phase", phase, "deadline", deadline, "system", true), Engagement.Update.class);
+                "phase", phase, "deadline", deadline, "system", true,
+                "nextId", UUID.randomUUID().toString()), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> submit(UUID roomId, UUID userId, UUID id, List<String> statements,
