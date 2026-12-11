@@ -3,7 +3,11 @@ package com.sadafm.livecommunication.stage.repository;
 import com.sadafm.livecommunication.shared.config.VoiceRoomProperties;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
+import com.sadafm.livecommunication.room.domain.Engagement.SeatMode;
+import com.sadafm.livecommunication.stage.domain.QueueEntry;
 import com.sadafm.livecommunication.stage.domain.StageInviteInfo;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
+import com.sadafm.livecommunication.stage.dto.response.QueueEntryResponse;
 import com.sadafm.livecommunication.stage.domain.StageState;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.Range;
@@ -23,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -49,19 +54,22 @@ public class StageRepository extends RedisRepository {
 
     public enum InviteAcceptanceOutcome { EXPIRED, STAGE_FULL, ALREADY_SEATED, SEATED }
 
+    /** Result of atomically freeing a seat and seating the queue head, if any. */
+    public record PromotedFromQueue(UUID userId, SeatMode requestedMode) {}
+
     private static final Pattern INVITE_KEY_PATTERN = Pattern.compile("^voiceroom:\\{([^}]+)\\}:stage-invite:(.+)$");
 
     private final Clock clock;
     private final String ttlSeconds;
     private final long inviteTtlMillis;
     private final String inviteTtlSeconds;
-    private final LuaScript raiseHandScript;
+    private final LuaScript queueJoinScript;
     private final LuaScript claimSeatScript;
     private final LuaScript inviteScript;
     private final LuaScript acceptInviteScript;
     private final LuaScript cancelInviteScript;
     private final LuaScript clearRequestsScript;
-    private final LuaScript releaseAndPromoteScript;
+    private final LuaScript queueReleaseAndPromoteScript;
 
     public StageRepository(StatefulRedisConnection<String, String> connection,
                            Clock clock,
@@ -72,13 +80,13 @@ public class StageRepository extends RedisRepository {
         this.ttlSeconds = Long.toString(properties.stateTtl().toSeconds());
         this.inviteTtlMillis = properties.stageInviteTtl().toMillis();
         this.inviteTtlSeconds = Long.toString(Math.max(1L, properties.stageInviteTtl().toSeconds()));
-        this.raiseHandScript = LuaScript.load(resources, "lua/raise_hand.lua");
+        this.queueJoinScript = LuaScript.load(resources, "lua/queue_join.lua");
         this.claimSeatScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/claim_stage_seat.lua");
         this.inviteScript = LuaScript.load(resources, "lua/invite_to_stage.lua");
         this.acceptInviteScript = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/accept_stage_invite.lua");
         this.cancelInviteScript = LuaScript.load(resources, "lua/cancel_stage_invite.lua");
         this.clearRequestsScript = LuaScript.load(resources, "lua/clear_stage_requests.lua");
-        this.releaseAndPromoteScript = LuaScript.load(resources, "lua/release_and_promote.lua");
+        this.queueReleaseAndPromoteScript = LuaScript.load(resources, "lua/queue_release_and_promote.lua");
     }
 
     public void initializeStage(UUID roomId, UUID hostId) {
@@ -86,10 +94,13 @@ public class StageRepository extends RedisRepository {
         await(redis.zadd(stageKey(roomId), clock.millis(), hostId.toString()), redis.expire(stageKey(roomId), Long.parseLong(ttlSeconds)));
     }
 
-    public HandRaiseOutcome raiseHand(UUID roomId, UUID userId) {
-        Long position = raiseHandScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{stageKey(roomId), queueKey(roomId), moderatorsKey(roomId)},
-                userId.toString(), nowMillis(), ttlSeconds);
+    public HandRaiseOutcome raiseHand(UUID roomId, UUID userId, @Nullable QueueJoinRequest request) {
+        SeatMode mode = request == null ? SeatMode.STANDARD : request.modeOrStandard();
+        String intent = request == null || request.intent() == null ? "" : request.intent().name();
+        String share = request != null && request.shareIntentOrFalse() ? "1" : "0";
+        Long position = queueJoinScript.execute(redis(), ScriptOutputType.INTEGER,
+                new String[]{stageKey(roomId), queueKey(roomId), queueMetaKey(roomId), moderatorsKey(roomId)},
+                userId.toString(), nowMillis(), ttlSeconds, mode.name(), intent, share);
         return switch (Math.toIntExact(position)) {
             case 0 -> HandRaiseOutcome.ALREADY_QUEUED;
             case -1 -> HandRaiseOutcome.ALREADY_ON_STAGE;
@@ -101,8 +112,55 @@ public class StageRepository extends RedisRepository {
         };
     }
 
+    public HandRaiseOutcome raiseHand(UUID roomId, UUID userId) {
+        return raiseHand(roomId, userId, null);
+    }
+
     public boolean removeHandRaise(UUID roomId, UUID userId) {
-        return redis().zrem(queueKey(roomId), userId.toString()) > 0;
+        boolean removed = redis().zrem(queueKey(roomId), userId.toString()) > 0;
+        redis().hdel(queueMetaKey(roomId), userId.toString());
+        return removed;
+    }
+
+    /** Queue entries in order, with their stored intent/mode (unfiltered). */
+    public List<QueueEntry> queueEntries(UUID roomId) {
+        List<String> queue = redis().zrange(queueKey(roomId), 0, -1);
+        Map<String, String> meta = redis().hgetall(queueMetaKey(roomId));
+        return queueEntries(queue, meta);
+    }
+
+    public Optional<QueueEntry> queueEntry(UUID roomId, UUID userId) {
+        Long rank = redis().zrank(queueKey(roomId), userId.toString());
+        if (rank == null) return Optional.empty();
+        String meta = redis().hget(queueMetaKey(roomId), userId.toString());
+        return Optional.of(parseQueueEntry(userId, rank.intValue() + 1, meta));
+    }
+
+    static List<QueueEntry> queueEntries(List<String> queue, Map<String, String> meta) {
+        List<QueueEntry> entries = new ArrayList<>(queue.size());
+        for (int i = 0; i < queue.size(); i++) {
+            UUID userId = UUID.fromString(queue.get(i));
+            entries.add(parseQueueEntry(userId, i + 1, meta.get(queue.get(i))));
+        }
+        return entries;
+    }
+
+    /** Parses the {@code MODE|INTENT|SHARE} meta value; absent/legacy = STANDARD, no intent. */
+    public static QueueEntry parseQueueEntry(UUID userId, int position, @Nullable String meta) {
+        SeatMode mode = SeatMode.STANDARD;
+        QueueEntry.Intent intent = null;
+        boolean share = false;
+        if (meta != null && !meta.isBlank()) {
+            String[] parts = meta.split("\\|", -1);
+            if (parts.length > 0 && !parts[0].isBlank()) {
+                try { mode = SeatMode.valueOf(parts[0]); } catch (IllegalArgumentException ignored) { }
+            }
+            if (parts.length > 1 && !parts[1].isBlank()) {
+                try { intent = QueueEntry.Intent.valueOf(parts[1]); } catch (IllegalArgumentException ignored) { }
+            }
+            share = parts.length > 2 && "1".equals(parts[2]);
+        }
+        return new QueueEntry(userId, position, intent, mode, share);
     }
 
     public boolean isQueued(UUID roomId, UUID userId) {
@@ -139,7 +197,7 @@ public class StageRepository extends RedisRepository {
     /** Atomically takes a free seat (and leaves the queue). Returns false if the stage is full. */
     public boolean tryClaimStageSeat(UUID roomId, UUID userId, int maxSeats) {
         Long result = claimSeatScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId)},
+                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId), queueMetaKey(roomId)},
                 userId.toString(), Integer.toString(maxSeats), nowMillis(), ttlSeconds);
         return result != 0;
     }
@@ -163,7 +221,7 @@ public class StageRepository extends RedisRepository {
 
     public InviteAcceptanceOutcome acceptStageInvite(UUID roomId, UUID userId, int maxSeats) {
         Long result = acceptInviteScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId)},
+                new String[]{stageKey(roomId), queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), seatModesKey(roomId), queueMetaKey(roomId)},
                 userId.toString(), Integer.toString(maxSeats), nowMillis(), ttlSeconds);
         return switch (Math.toIntExact(result)) {
             case 2 -> InviteAcceptanceOutcome.SEATED;
@@ -183,7 +241,7 @@ public class StageRepository extends RedisRepository {
     /** Removes any stale raised hand and pending stage invite for the user. */
     public boolean clearStageRequestsForUser(UUID roomId, UUID userId) {
         Long removed = clearRequestsScript.execute(redis(), ScriptOutputType.INTEGER,
-                new String[]{queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId)}, userId.toString());
+                new String[]{queueKey(roomId), invitesKey(roomId), inviteKey(roomId, userId), queueMetaKey(roomId)}, userId.toString());
         return removed > 0;
     }
 
@@ -216,10 +274,29 @@ public class StageRepository extends RedisRepository {
 
     /** Frees the user's seat and, atomically, seats the longest-waiting hand-raiser; returns who was seated. */
     public Optional<UUID> releaseAndPromoteNext(UUID roomId, UUID userId) {
-        String promoted = releaseAndPromoteScript.execute(redis(), ScriptOutputType.VALUE,
-                new String[]{stageKey(roomId), queueKey(roomId), seatModesKey(roomId)},
+        return releaseAndPromoteQueued(roomId, userId).map(PromotedFromQueue::userId);
+    }
+
+    /**
+     * As {@link #releaseAndPromoteNext} but also returns the promoted user's
+     * requested mode, so a MICRO_MIC head can be given the soft-expiry seat
+     * pass. NOTE: no current caller auto-promotes on seat release (leave /
+     * demote / vacate deliberately only free the seat; a moderator promotes),
+     * so this stays available rather than wired into those paths.
+     */
+    public Optional<PromotedFromQueue> releaseAndPromoteQueued(UUID roomId, UUID userId) {
+        List<?> result = queueReleaseAndPromoteScript.execute(redis(), ScriptOutputType.MULTI,
+                new String[]{stageKey(roomId), queueKey(roomId), queueMetaKey(roomId), seatModesKey(roomId)},
                 userId.toString(), nowMillis(), ttlSeconds);
-        return Optional.ofNullable(promoted).map(UUID::fromString);
+        if (result == null || result.isEmpty() || result.getFirst() == null) {
+            return Optional.empty();
+        }
+        UUID promoted = UUID.fromString((String) result.getFirst());
+        SeatMode mode = SeatMode.STANDARD;
+        if (result.size() > 1 && result.get(1) instanceof String raw && !raw.isBlank()) {
+            try { mode = SeatMode.valueOf(raw); } catch (IllegalArgumentException ignored) { }
+        }
+        return Optional.of(new PromotedFromQueue(promoted, mode));
     }
 
     public boolean addModerator(UUID roomId, UUID userId) {
@@ -261,12 +338,13 @@ public class StageRepository extends RedisRepository {
         RedisAsyncCommands<String, String> redis = connection.async();
         RedisFuture<List<String>> speakers = redis.zrange(stageKey(roomId), 0, -1);
         RedisFuture<List<String>> queue = redis.zrange(queueKey(roomId), 0, -1);
+        RedisFuture<Map<String, String>> queueMeta = redis.hgetall(queueMetaKey(roomId));
         RedisFuture<Set<String>> mods = redis.smembers(moderatorsKey(roomId));
         RedisFuture<Set<String>> muted = redis.smembers(micMuteKey(roomId));
         RedisFuture<List<ScoredValue<String>>> invites = redis.zrangebyscoreWithScores(
                 invitesKey(roomId),
                 Range.create((double) clock.millis(), Double.POSITIVE_INFINITY));
-        await(speakers, queue, mods, muted, invites);
+        await(speakers, queue, queueMeta, mods, muted, invites);
         List<UUID> speakerIds = speakers.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> queueIds = queue.toCompletableFuture().join().stream().map(UUID::fromString).toList();
         List<UUID> modIds = mods.toCompletableFuture().join().stream().map(UUID::fromString).toList();
@@ -274,7 +352,13 @@ public class StageRepository extends RedisRepository {
         List<ScoredValue<String>> activeInvites = invites.toCompletableFuture().join();
         List<StageInviteInfo> inviteDetails = loadInviteDetails(redis, roomId, activeInvites);
         List<UUID> inviteIds = inviteDetails.stream().map(StageInviteInfo::userId).toList();
-        return new StageState(speakerIds, queueIds, modIds, hostMutedIds, inviteIds, inviteDetails);
+        // Shared broadcast payload: intent only where the queued user opted
+        // in. Self/moderators get full intent from GET stage / join snapshot.
+        List<QueueEntryResponse> queueView = queueEntries(
+                queue.toCompletableFuture().join(), queueMeta.toCompletableFuture().join()).stream()
+                .map(entry -> QueueEntryResponse.from(entry, null, false))
+                .toList();
+        return new StageState(speakerIds, queueIds, modIds, hostMutedIds, inviteIds, inviteDetails, queueView);
     }
 
     public static List<StageInviteInfo> loadInviteDetails(RedisAsyncCommands<String, String> redis,
@@ -372,6 +456,7 @@ public class StageRepository extends RedisRepository {
         List<String> keys = new ArrayList<>();
         keys.add(stageKey(roomId));
         keys.add(queueKey(roomId));
+        keys.add(queueMetaKey(roomId));
         keys.add(invitesKey(roomId));
         keys.add(micMuteKey(roomId));
         keys.add(selfMuteKey(roomId));
@@ -416,6 +501,10 @@ public class StageRepository extends RedisRepository {
 
     public static String queueKey(UUID roomId) {
         return roomKey(roomId, "hand-queue");
+    }
+
+    public static String queueMetaKey(UUID roomId) {
+        return roomKey(roomId, "hand-queue:meta");
     }
 
     public static String invitesKey(UUID roomId) {

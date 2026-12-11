@@ -2,6 +2,8 @@ package com.sadafm.livecommunication.room.web;
 
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.service.EngagementService;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
+import io.micronaut.core.annotation.Nullable;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
@@ -35,8 +37,8 @@ class RoomEngagementController {
 
     @Post("/micro-mic/join")
     @Status(HttpStatus.NO_CONTENT)
-    void join(UUID roomId, @CurrentUser UUID userId) {
-        engagement.joinMicroMic(roomId, userId);
+    void join(UUID roomId, @CurrentUser UUID userId, @Body @Nullable @Valid QueueJoinRequest request) {
+        engagement.joinMicroMic(roomId, userId, request);
     }
 
     @Post("/micro-mic/extend/{targetUserId}")

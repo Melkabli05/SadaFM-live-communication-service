@@ -5,6 +5,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class Engagement {
@@ -14,6 +15,8 @@ public final class Engagement {
     public enum Choice { A, B }
     public enum SeatMode { STANDARD, MICRO_MIC }
     public enum ContentProvider { TATOEBA, WIKIPEDIA, OPEN_TRIVIA_DB }
+    public enum StoryStatus { ACTIVE, COMPLETED }
+    public enum StoryConsent { INCLUDE_NAME, ANONYMOUS, EXCLUDE }
 
     @Serdeable
     public record QuizChainProgress(int currentNumber, int totalCount, int remainingCount, String categoryLabel) {}
@@ -27,6 +30,7 @@ public final class Engagement {
                            @Nullable Integer turn, @Nullable Integer oddIndex, @Nullable String oddExplanation,
                            @Nullable List<Integer> counts,
                            @Nullable List<String> options, @Nullable Integer answerIndex,
+                           @Nullable String explanation,
                            @Nullable String answerText, @Nullable QuizChainProgress quizChain,
                            @Nullable List<PlayerOutcome> outcomes, @Nullable List<StoryLine> storyLines,
                            @Nullable List<WordGuess> wordGuesses, @Nullable String wordMask,
@@ -34,7 +38,12 @@ public final class Engagement {
                            @Nullable RoundSummary roundSummary,
                            @Nullable StorySummary storySummary,
                            @Nullable WordChainProgress wordChain,
-                           @Nullable Boolean storyLineSubmitted) {}
+                           @Nullable Boolean storyLineSubmitted,
+                           @Nullable String difficulty, @Nullable String categoryLabel,
+                           @Nullable String packLabel, @Nullable List<String> followUps,
+                           @Nullable String vocabHint,
+                           @Nullable StoryStatus status, @Nullable Long completedAt,
+                           @Nullable Map<String, StoryConsent> storyConsents) {}
 
     @Serdeable
     public record WordChainProgress(int currentNumber, int totalCount, int remainingCount, String categoryLabel) {}
@@ -89,8 +98,28 @@ public final class Engagement {
     public record ProgressEvent(String eventId, UUID userId, UUID activityId, String kind, boolean correct,
                                 int points, @Nullable Double elapsedSeconds, @Nullable Integer rank, long createdAt) {}
 
+    /**
+     * Poll as broadcast to the room. {@code anonymous} defaults to true (the
+     * historic behaviour: nobody sees who voted how); in named mode
+     * ({@code anonymous == false}) {@code votersA}/{@code votersB} carry the
+     * voter ids per option. When {@code hideResultsUntilClose} is set and the
+     * poll is still open, the server masks the live counts to zero, sets
+     * {@code resultsHidden} and withholds the voter lists until close, so no
+     * client (including the voter and moderators) can read the running split.
+     * {@code endsAt} is the optional server deadline (epoch millis); votes
+     * after it are rejected by closing the poll. The boxed flags stay nullable
+     * so polls opened before these fields existed still deserialize.
+     */
     @Serdeable
-    public record Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB,
+                       @Nullable Boolean anonymous, @Nullable Boolean hideResultsUntilClose,
+                       @Nullable Boolean resultsHidden, @Nullable Long endsAt,
+                       @Nullable List<UUID> votersA, @Nullable List<UUID> votersB) {
+        public Poll(UUID id, String question, String optionA, String optionB, String status, long countA, long countB) {
+            this(id, question, optionA, optionB, status, countA, countB, true, false, false, null, null, null);
+        }
+    }
 
     @Serdeable
     public record Invite(UUID id, UUID inviterId, long expiresAt, @Nullable String note) {}

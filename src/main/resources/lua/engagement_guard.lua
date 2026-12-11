@@ -153,6 +153,16 @@ local function publicActivity(activity)
     visible.storySummary = storySummary(visible)
     visible.storyLineSubmitted = visible.storyLineTurn == (visible.turn or 0)
     visible.storyContributors = nil
+    visible.storyConsents = visible.storyConsents or {}
+    if visible.status == 'COMPLETED' and KEYS[19] then
+      -- Inline the full story only at completion: during play the 12-line
+      -- window keeps broadcasts small; recap capture is incremental.
+      local lines = {}
+      for _, encoded in ipairs(redis.call('LRANGE', KEYS[19], 0, -1)) do
+        table.insert(lines, cjson.decode(encoded))
+      end
+      if #lines > 0 then visible.storyLines = lines end
+    end
     visible.storyLineCount = nil
     visible.storyTotalPoints = nil
     visible.storyLineTurn = nil
@@ -179,6 +189,7 @@ local function publicActivity(activity)
     visible.revealed = nil
   elseif visible.type == 'QUIZ_ROUND' then
     if not visible.revealed then visible.answerIndex = nil end
+    if not visible.revealed then visible.explanation = nil end
     visible.revealed = nil
   elseif visible.type == 'WORD_CHALLENGE' then
     if not visible.revealed then visible.answerText = nil end

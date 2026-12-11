@@ -83,6 +83,18 @@ class EngagementController {
         return engagement.recordStoryLine(roomId, userId, request.text());
     }
 
+    @Post("/complete")
+    Engagement.Update completeStory(UUID roomId, @CurrentUser UUID userId,
+                                    @Body @Valid EngagementRequests.CompleteStory request) {
+        return engagement.completeStory(roomId, userId, request.id());
+    }
+
+    @Post("/story-consent")
+    Engagement.Update storyConsent(UUID roomId, @CurrentUser UUID userId,
+                                   @Body @Valid EngagementRequests.StoryConsentRequest request) {
+        return engagement.recordStoryConsent(roomId, userId, request.id(), request.consent());
+    }
+
     @Delete
     @Status(HttpStatus.NO_CONTENT)
     void clear(UUID roomId, @CurrentUser UUID userId) {

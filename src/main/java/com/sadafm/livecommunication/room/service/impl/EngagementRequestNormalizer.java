@@ -23,6 +23,21 @@ class EngagementRequestNormalizer {
         List<String> options = clean(request.options(), 160);
         String answerText = TextSanitizer.cleanSingleLineWithinLimit(request.answerText(), 120);
         String oddExplanation = TextSanitizer.cleanSingleLineWithinLimit(request.oddExplanation(), 240);
+        String explanation = TextSanitizer.cleanSingleLineWithinLimit(request.explanation(), 240);
+        String difficulty = request.difficulty();
+        String categoryLabel = TextSanitizer.cleanSingleLineWithinLimit(request.categoryLabel(), 80);
+        String packLabel = TextSanitizer.cleanSingleLineWithinLimit(request.packLabel(), 80);
+        List<String> followUps = cleanFollowUps(request.followUps());
+        String vocabHint = TextSanitizer.cleanSingleLineWithinLimit(request.vocabHint(), 240);
+        boolean hotSeatMetadata = difficulty != null || request.categoryLabel() != null
+                || request.packLabel() != null || request.followUps() != null || request.vocabHint() != null;
+        if (hotSeatMetadata && request.type() != Engagement.Mode.HOT_SEAT) {
+            throw ProblemType.INVALID_INPUT.because("Prompt details are only available for hot seat");
+        }
+        if (difficulty != null && !difficulty.equals("easy") && !difficulty.equals("medium")
+                && !difficulty.equals("hard")) {
+            throw ProblemType.INVALID_INPUT.because("Hot seat difficulty is invalid");
+        }
 
         if (request.type() == Engagement.Mode.HOT_SEAT && prompt == null) {
             throw ProblemType.INVALID_INPUT.because("Hot seat prompt is required");
@@ -48,7 +63,8 @@ class EngagementRequestNormalizer {
                     || !distinct(options)) {
                 throw ProblemType.INVALID_INPUT.because("A quiz needs a question, distinct options, and a valid answer");
             }
-        } else if (request.options() != null || request.answerIndex() != null) {
+        } else if (request.options() != null || request.answerIndex() != null
+                || request.explanation() != null) {
             throw ProblemType.INVALID_INPUT.because("Answer options are only available for quiz rounds");
         }
         if (request.quizChain() != null && request.type() != Engagement.Mode.QUIZ_ROUND) {
@@ -73,8 +89,18 @@ class EngagementRequestNormalizer {
 
         return new EngagementRequests.Start(request.type(), prompt, stem, request.speakerUserId(),
                 request.durationSeconds(), statements, request.oddIndex(), oddExplanation, options,
-                request.answerIndex(), answerText, sanitizeQuizChain(request.quizChain()),
-                sanitizeWordChain(request.wordChain()), request.source(), sanitizeFlagAssetId(request.flagAssetId()));
+                request.answerIndex(), explanation, answerText, sanitizeQuizChain(request.quizChain()),
+                sanitizeWordChain(request.wordChain()), request.source(), sanitizeFlagAssetId(request.flagAssetId()),
+                null, difficulty, categoryLabel, packLabel, followUps, vocabHint);
+    }
+
+    private static List<String> cleanFollowUps(List<String> values) {
+        if (values == null) return null;
+        if (values.size() > 4) {
+            throw ProblemType.INVALID_INPUT.because("Hot seat follow-ups are limited to 4");
+        }
+        List<String> cleaned = clean(values, 240).stream().filter(Objects::nonNull).toList();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private static List<String> clean(List<String> values, int limit) {
@@ -106,7 +132,8 @@ class EngagementRequestNormalizer {
             throw ProblemType.INVALID_INPUT.because("Quiz chain contains an invalid question");
         }
         return new EngagementRequests.QuizItem(prompt, options, item.answerIndex(),
-                sanitizeFlagAssetId(item.flagAssetId()));
+                sanitizeFlagAssetId(item.flagAssetId()),
+                TextSanitizer.cleanSingleLineWithinLimit(item.explanation(), 240));
     }
 
     private static EngagementRequests.WordChain sanitizeWordChain(EngagementRequests.WordChain request) {

@@ -15,4 +15,12 @@ public record StageResponse(
         List<UUID> handRaiseQueue,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> hostMuted,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<StageInviteInfo> pendingInviteDetails) {}
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<StageInviteInfo> pendingInviteDetails,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<QueueEntryResponse> queue) {
+
+    public StageResponse(List<UUID> speakers, List<UUID> handRaiseQueue,
+                         @Nullable List<UUID> hostMuted, @Nullable List<UUID> pendingInvites,
+                         @Nullable List<StageInviteInfo> pendingInviteDetails) {
+        this(speakers, handRaiseQueue, hostMuted, pendingInvites, pendingInviteDetails, null);
+    }
+}

@@ -29,6 +29,14 @@ local function publicActivity(value)
     }
     value.storyLineSubmitted = value.storyLineTurn == (value.turn or 0)
     value.storyContributors = nil
+    value.storyConsents = value.storyConsents or {}
+    if value.status == 'COMPLETED' and KEYS[7] then
+      local lines = {}
+      for _, encoded in ipairs(redis.call('LRANGE', KEYS[7], 0, -1)) do
+        table.insert(lines, cjson.decode(encoded))
+      end
+      if #lines > 0 then value.storyLines = lines end
+    end
     value.storyLineCount = nil
     value.storyTotalPoints = nil
     value.storyLineTurn = nil
@@ -55,6 +63,7 @@ local function publicActivity(value)
     value.revealed = nil
   elseif value.type == 'QUIZ_ROUND' then
     if not value.revealed then value.answerIndex = nil end
+    if not value.revealed then value.explanation = nil end
     value.revealed = nil
   elseif value.type == 'WORD_CHALLENGE' then
     if not value.revealed then value.answerText = nil end
@@ -70,8 +79,46 @@ local function publicActivity(value)
   return value
 end
 if poll then
-  poll.countA = tonumber(redis.call('HGET', KEYS[4], 'countA'))
-  poll.countB = tonumber(redis.call('HGET', KEYS[4], 'countB'))
+  -- Lazy deadline close + masking. Keep in sync with publicPoll in
+  -- engagement_poll_actions.lua: anonymous polls never expose voter ids,
+  -- and hideResultsUntilClose masks counts (and voter lists) until close.
+  if poll.status == 'OPEN' and poll.endsAt and tonumber(ARGV[2]) >= poll.endsAt then
+    poll.status = 'CLOSED'
+    redis.call('HSET', KEYS[4], 'meta', cjson.encode(poll))
+    redis.call('HINCRBY', KEYS[1], 'revision', 1)
+  end
+  local view = {
+    id=poll.id, question=poll.question, optionA=poll.optionA, optionB=poll.optionB,
+    status=poll.status,
+    anonymous=poll.anonymous ~= false,
+    hideResultsUntilClose=poll.hideResultsUntilClose == true,
+    endsAt=poll.endsAt,
+  }
+  view.resultsHidden = view.hideResultsUntilClose and poll.status ~= 'CLOSED'
+  if view.resultsHidden then
+    view.countA = 0
+    view.countB = 0
+  else
+    view.countA = tonumber(redis.call('HGET', KEYS[4], 'countA')) or 0
+    view.countB = tonumber(redis.call('HGET', KEYS[4], 'countB')) or 0
+    if not view.anonymous then
+      local votersA, votersB = {}, {}
+      local fields = redis.call('HGETALL', KEYS[4])
+      for index = 1, #fields, 2 do
+        local voter = string.match(fields[index], '^v:(.+)$')
+        if voter then
+          if fields[index + 1] == 'A' then table.insert(votersA, voter)
+          elseif fields[index + 1] == 'B' then table.insert(votersB, voter) end
+        end
+      end
+      table.sort(votersA)
+      table.sort(votersB)
+      -- Omit empty lists: cjson encodes an empty table as {} rather than [].
+      if #votersA > 0 then view.votersA = votersA end
+      if #votersB > 0 then view.votersB = votersB end
+    end
+  end
+  poll = view
 end
 local storedGamification = redis.call('HGETALL', KEYS[5])
 local players = {}

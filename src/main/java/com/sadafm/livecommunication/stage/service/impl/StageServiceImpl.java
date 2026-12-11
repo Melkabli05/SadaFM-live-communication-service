@@ -13,7 +13,11 @@ import com.sadafm.livecommunication.shared.config.CommunicationConstants;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.stage.domain.NetworkMode;
 import com.sadafm.livecommunication.stage.dto.StageMapper;
+import com.sadafm.livecommunication.room.domain.Engagement.SeatMode;
 import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
+import com.sadafm.livecommunication.stage.dto.response.QueueEntryResponse;
+import io.micronaut.core.annotation.Nullable;
 import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.event.StageInviteExpired;
 import com.sadafm.livecommunication.stage.repository.PrunedTrackRepository;
@@ -31,6 +35,7 @@ import org.zalando.problem.ThrowableProblem;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -83,13 +88,13 @@ class StageServiceImpl implements StageService {
     }
 
     @Override
-    public void raiseHand(UUID roomId, UUID userId) {
+    public void raiseHand(UUID roomId, UUID userId, @Nullable QueueJoinRequest request) {
         VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireInRoom(roomId, userId);
         if (room.isHost(userId)) {
             throw ProblemType.CANNOT_RAISE_HAND.because("Hosts and moderators join the stage directly without raising a hand");
         }
-        switch (stage.raiseHand(roomId, userId)) {
+        switch (stage.raiseHand(roomId, userId, request)) {
             case MODERATOR -> throw ProblemType.CANNOT_RAISE_HAND.because("Hosts and moderators join the stage directly without raising a hand");
             case ALREADY_ON_STAGE -> throw ProblemType.ALREADY_ON_STAGE.because(userId + " is already on stage");
             case ALREADY_QUEUED -> { }
@@ -103,6 +108,11 @@ class StageServiceImpl implements StageService {
                 events.announceStage(roomId, RoomEventType.HAND_RAISED, userId);
             }
         }
+    }
+
+    @Override
+    public Optional<SeatMode> queuedSeatMode(UUID roomId, UUID userId) {
+        return stage.queueEntry(roomId, userId).map(entry -> entry.requestedMode());
     }
 
     @Override
@@ -352,9 +362,15 @@ class StageServiceImpl implements StageService {
 
     @Override
     public StageResponse getStage(UUID roomId, UUID userId) {
-        rooms.getRequiredActiveRoom(roomId);
+        VoiceRoom room = rooms.getRequiredActiveRoom(roomId);
         access.requireInRoom(roomId, userId);
-        return mapper.toResponse(stage.snapshot(roomId));
+        var mapped = mapper.toResponse(stage.snapshot(roomId));
+        boolean canModerate = room.isHost(userId) || stage.isModerator(roomId, userId);
+        var queue = stage.queueEntries(roomId).stream()
+                .map(entry -> QueueEntryResponse.from(entry, userId, canModerate))
+                .toList();
+        return new StageResponse(mapped.speakers(), mapped.handRaiseQueue(), mapped.hostMuted(),
+                mapped.pendingInvites(), mapped.pendingInviteDetails(), queue);
     }
 
     private void requirePresentSpeaker(UUID roomId, UUID userId) {

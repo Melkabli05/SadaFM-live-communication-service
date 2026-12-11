@@ -1,13 +1,17 @@
 package com.sadafm.livecommunication.stage.service;
 
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
+import com.sadafm.livecommunication.room.domain.Engagement.SeatMode;
 import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
+import io.micronaut.core.annotation.Nullable;
 import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.validation.Validated;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /** Stage seats, invitations, hand-raise queue, host promotions and demotions and low-bandwidth mode. */
@@ -25,7 +29,10 @@ public interface StageService {
      */
     void vacateSeat(@NonNull UUID roomId, @NonNull UUID userId);
 
-    void raiseHand(@NonNull UUID roomId, @NonNull UUID userId);
+    void raiseHand(@NonNull UUID roomId, @NonNull UUID userId, @Nullable QueueJoinRequest request);
+
+    /** Requested seat mode of a queued user, if they are in the hand-raise queue. */
+    Optional<SeatMode> queuedSeatMode(@NonNull UUID roomId, @NonNull UUID userId);
 
     void lowerHand(@NonNull UUID roomId, @NonNull UUID userId);
 

@@ -47,7 +47,7 @@ end
 local queued = redis.call('ZSCORE', KEYS[10], target)
 if action == 'promote' and not queued then return {'NOT_QUEUED'} end
 local joined = tostring(now)
-local outcome = claim_seat(KEYS[4], KEYS[10], KEYS[12], KEYS[13], target, maxSeats, joined, ttl, KEYS[11])
+local outcome = claim_seat(KEYS[4], KEYS[10], KEYS[12], KEYS[13], target, maxSeats, joined, ttl, KEYS[11], KEYS[20])
 if outcome ~= 2 then return {'FULL'} end
 local softExpires = 0
 if action ~= 'respond' then

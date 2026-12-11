@@ -6,6 +6,7 @@ import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
 import com.sadafm.livecommunication.room.service.EngagementService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import com.sadafm.livecommunication.stage.dto.request.NetworkModeRequest;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
 import com.sadafm.livecommunication.stage.dto.request.SelfMuteRequest;
 import com.sadafm.livecommunication.stage.dto.response.StageResponse;
 import com.sadafm.livecommunication.stage.service.StageService;
@@ -55,8 +56,9 @@ class StageController {
 
     @Post("/raise-hand")
     @Status(HttpStatus.ACCEPTED)
-    void raiseHand(UUID roomId, @CurrentUser UUID userId) {
-        stage.raiseHand(roomId, userId);
+    void raiseHand(UUID roomId, @CurrentUser UUID userId,
+                   @Body @Nullable @Valid QueueJoinRequest request) {
+        stage.raiseHand(roomId, userId, request);
     }
 
     @Delete("/raise-hand")
@@ -77,7 +79,10 @@ class StageController {
     @Status(HttpStatus.NO_CONTENT)
     void promoteToStage(UUID roomId, UUID targetUserId, @CurrentUser UUID userId,
                         @Body @Nullable @Valid EngagementRequests.Promotion request) {
-        if (request != null && request.mode() == SeatMode.MICRO_MIC) {
+        // No explicit mode: honour the mode the user queued for.
+        SeatMode mode = request != null ? request.mode()
+                : stage.queuedSeatMode(roomId, targetUserId).orElse(SeatMode.STANDARD);
+        if (mode == SeatMode.MICRO_MIC) {
             engagement.promoteMicroMic(roomId, userId, targetUserId);
         } else {
             stage.promoteToStage(roomId, userId, targetUserId);

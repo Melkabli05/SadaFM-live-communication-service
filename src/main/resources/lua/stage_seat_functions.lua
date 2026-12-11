@@ -7,10 +7,11 @@ local function clear_all_invites(invites_key)
   redis.call('DEL', invites_key)
 end
 
-local function claim_seat(stage, queue, invites, pending, target, maxSeats, now, ttl, seatModes)
+local function claim_seat(stage, queue, invites, pending, target, maxSeats, now, ttl, seatModes, queueMeta)
   if redis.call('ZSCORE', stage, target) then
     redis.call('HDEL', seatModes, target)
     redis.call('ZREM', queue, target)
+    if queueMeta then redis.call('HDEL', queueMeta, target) end
     redis.call('ZREM', invites, target)
     redis.call('DEL', pending)
     return 1
@@ -24,6 +25,7 @@ local function claim_seat(stage, queue, invites, pending, target, maxSeats, now,
   redis.call('ZADD', stage, now, target)
   redis.call('HDEL', seatModes, target)
   redis.call('ZREM', queue, target)
+  if queueMeta then redis.call('HDEL', queueMeta, target) end
   redis.call('ZREM', invites, target)
   redis.call('DEL', pending)
   redis.call('EXPIRE', stage, ttl)

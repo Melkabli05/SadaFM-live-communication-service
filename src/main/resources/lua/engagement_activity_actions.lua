@@ -1,4 +1,10 @@
 local activityKey, votes = KEYS[5], KEYS[6]
+-- Full story lines live in their own append-only list (KEYS[19]) so the activity
+-- blob, rewritten and broadcast on every action, only carries a 12-line window.
+-- 200 lines x <=300 chars bounds the list; beyond that story-line is refused
+-- instead of silently dropping the oldest line as the old 12-line cap did.
+local storyLinesKey = KEYS[19]
+local STORY_LINE_CAP = 200
 local encoded = redis.call('GET', activityKey)
 local activity = encoded and cjson.decode(encoded) or nil
 local progressEvents = {}
@@ -61,6 +67,7 @@ if action == 'start' then
     if not speaker then return {'NOT_SEATED'} end
   end
   redis.call('DEL', votes)
+  if storyLinesKey then redis.call('DEL', storyLinesKey) end
   activity = {id=data.id, type=data.type, authorId=user, startedAt=now, speakerUserId=speaker}
   if data.type == 'TWO_TRUTHS' then
     activity.statements = optional(data.statements)
@@ -72,14 +79,26 @@ if action == 'start' then
   else
     activity.prompt = data.prompt
     activity.flagAssetId = optional(data.flagAssetId)
+    if data.type == 'HOT_SEAT' then
+      activity.difficulty = optional(data.difficulty)
+      activity.categoryLabel = optional(data.categoryLabel)
+      activity.packLabel = optional(data.packLabel)
+      activity.followUps = optional(data.followUps)
+      activity.vocabHint = optional(data.vocabHint)
+    end
     if data.type == 'FINISH_SENTENCE' then
+      activity.status = 'ACTIVE'
       activity.storyLines = {}
       activity.storyContributors = {}
+      -- userId -> INCLUDE_NAME|ANONYMOUS|EXCLUDE; absent = EXCLUDE from shared copies.
+      -- Only the contributor themselves can set their entry (story-consent below).
+      activity.storyConsents = {}
       activity.storyLineCount = 0
       activity.storyTotalPoints = 0
     end
     if data.type == 'QUIZ_ROUND' then
       activity.options = data.options
+      activity.explanation = optional(data.explanation)
       redis.call('HSET', votes, 'answer', data.answerIndex)
       redis.call('EXPIRE', votes, ttl)
       local chain = optional(data.quizChain)
@@ -123,7 +142,9 @@ elseif action == 'next' and activity and activity.type == 'FINISH_SENTENCE' then
   if not moderator and (activity.speakerUserId ~= user or not seated(user)) then return {'TURN_LOCKED'} end
   if optional(data.speakerUserId) and not moderator then return {'FORBIDDEN'} end
 elseif action ~= 'guess' and action ~= 'submit' and action ~= 'reveal' and not moderator then
-  if action ~= 'story-line' and action ~= 'word-guess' then return {'FORBIDDEN'} end
+  if action ~= 'story-line' and action ~= 'word-guess' and action ~= 'story-consent' then
+    return {'FORBIDDEN'}
+  end
 end
 if not activity and action ~= 'clear' then return {'ROUND_CHANGED'} end
 if activity and optional(data.id) and activity.id ~= data.id then return {'ROUND_CHANGED'} end
@@ -131,6 +152,7 @@ if action == 'clear' or action == 'quiz-finish' then
   if action == 'quiz-finish' and not timerActor then return {'FORBIDDEN'} end
   closeWordRound()
   redis.call('DEL', activityKey, votes)
+  if storyLinesKey then redis.call('DEL', storyLinesKey) end
   activity = nil
   queueProgressEvents(progressEvents)
   return {'OK', cjson.encode({revision=revision(), serverNow=now, activity=nil,
@@ -139,8 +161,40 @@ end
 if action == 'reveal' and activity.type == 'QUIZ_ROUND' and not timerActor then
   return {'FORBIDDEN'}
 end
+if action == 'story-complete' then
+  if activity.type ~= 'FINISH_SENTENCE' then return {'ROUND_CHANGED'} end
+  if user ~= host then return {'HOST_ONLY'} end
+  if activity.status == 'COMPLETED' then return {'ROUND_CHANGED'} end
+  if (activity.storyLineCount or 0) < 1 then return {'ROUND_CHANGED'} end
+  activity.status = 'COMPLETED'
+  activity.completedAt = now
+  activity.endsAt = nil
+  -- publicActivity (engagement_guard.lua) inlines the full KEYS[19] list once
+  -- COMPLETED, so every client can capture/export the whole story, not the window.
+  return save()
+end
+if action == 'story-consent' then
+  if activity.type ~= 'FINISH_SENTENCE' then return {'ROUND_CHANGED'} end
+  local consent = tostring(data.consent or '')
+  if consent ~= 'INCLUDE_NAME' and consent ~= 'ANONYMOUS' and consent ~= 'EXCLUDE' then
+    return {'INVALID_CHOICE'}
+  end
+  -- Nobody consents for anyone else: only a contributor (or the starter author)
+  -- may set their own entry, keyed by the authenticated user, never by payload.
+  local isContributor = activity.authorId == user
+      or (activity.storyContributors and activity.storyContributors[user] ~= nil)
+  if not isContributor then return {'FORBIDDEN'} end
+  activity.storyConsents = activity.storyConsents or {}
+  activity.storyConsents[user] = consent
+  return save()
+end
 if action == 'story-line' then
-  if activity.type ~= 'FINISH_SENTENCE' or not seated(user) then return {'ROUND_CHANGED'} end
+  if activity.type ~= 'FINISH_SENTENCE' or activity.status == 'COMPLETED' or not seated(user) then
+    return {'ROUND_CHANGED'}
+  end
+  if storyLinesKey and redis.call('LLEN', storyLinesKey) >= STORY_LINE_CAP then
+    return {'ROUND_CHANGED'}
+  end
   if activity.speakerUserId ~= user then return {'TURN_LOCKED'} end
   if activity.storyLineTurn == (activity.turn or 0) then return {'ROUND_CHANGED'} end
   local text = tostring(data.text or '')
@@ -154,12 +208,18 @@ if action == 'story-line' then
       or string.find(lower, 'instead', 1, true) or string.find(lower, 'unfortunately', 1, true)
       or string.find(lower, 'fortunately', 1, true)
   local points = 20
-  activity.storyLines = activity.storyLines or {}
-  if #activity.storyLines >= 12 then table.remove(activity.storyLines, 1) end
-  table.insert(activity.storyLines, {
+  local line = {
     id=data.lineId, userId=user, author=data.author, text=text, points=points,
     usedTwist=usedTwist and true or false, createdAt=now
-  })
+  }
+  if storyLinesKey then
+    redis.call('RPUSH', storyLinesKey, cjson.encode(line))
+    redis.call('EXPIRE', storyLinesKey, ttl)
+  end
+  -- Window only: full history is the KEYS[19] list above.
+  activity.storyLines = activity.storyLines or {}
+  if #activity.storyLines >= 12 then table.remove(activity.storyLines, 1) end
+  table.insert(activity.storyLines, line)
   activity.storyLineTurn = activity.turn or 0
   activity.storyLineCount = (activity.storyLineCount or 0) + 1
   activity.storyTotalPoints = (activity.storyTotalPoints or 0) + points
@@ -264,6 +324,7 @@ if action == 'quiz-next' then
   activity.prompt = nextQuiz.prompt
   activity.flagAssetId = optional(nextQuiz.flagAssetId)
   activity.options = nextQuiz.options
+  activity.explanation = optional(nextQuiz.explanation)
   activity.answerIndex = nil
   activity.counts = nil
   activity.outcomes = nil
@@ -306,6 +367,7 @@ if action == 'word-next' then
 end
 if action == 'next' then
   if activity.type ~= 'FINISH_SENTENCE' and activity.type ~= 'HOT_SEAT' then return {'ROUND_CHANGED'} end
+  if activity.status == 'COMPLETED' then return {'ROUND_CHANGED'} end
   local speaker = optional(data.speakerUserId)
   if speaker and not seated(speaker) then return {'NOT_SEATED'} end
   if not speaker then

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sadafm.livecommunication.chat.domain.ChatState;
 import com.sadafm.livecommunication.room.domain.Engagement;
 import com.sadafm.livecommunication.stage.domain.StageInviteInfo;
+import com.sadafm.livecommunication.stage.dto.response.QueueEntryResponse;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.serde.annotation.Serdeable;
 
@@ -23,13 +24,14 @@ public record RoomJoinSnapshot(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<UUID> pendingInvites,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<StageInviteInfo> pendingInviteDetails,
         ChatState chat,
-        @Nullable Engagement.Snapshot engagement) {
+        @Nullable Engagement.Snapshot engagement,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @Nullable List<QueueEntryResponse> queue) {
 
     public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
                             List<UUID> handRaiseQueue, List<ParticipantPreview> handRaiseProfiles,
                             List<UUID> hostMuted, List<UUID> moderators, ChatState chat) {
         this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators,
-                null, null, chat, null);
+                null, null, chat, null, null);
     }
 
     public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
@@ -37,7 +39,7 @@ public record RoomJoinSnapshot(
                             List<UUID> hostMuted, List<UUID> moderators, @Nullable List<UUID> pendingInvites,
                             ChatState chat) {
         this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators,
-                pendingInvites, null, chat, null);
+                pendingInvites, null, chat, null, null);
     }
 
     public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
@@ -45,6 +47,15 @@ public record RoomJoinSnapshot(
                             List<UUID> hostMuted, List<UUID> moderators, @Nullable List<UUID> pendingInvites,
                             @Nullable List<StageInviteInfo> pendingInviteDetails, ChatState chat) {
         this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators,
-                pendingInvites, pendingInviteDetails, chat, null);
+                pendingInvites, pendingInviteDetails, chat, null, null);
+    }
+
+    public RoomJoinSnapshot(List<ParticipantPreview> speakers, long audienceCount, AudiencePage audience,
+                            List<UUID> handRaiseQueue, List<ParticipantPreview> handRaiseProfiles,
+                            List<UUID> hostMuted, List<UUID> moderators, @Nullable List<UUID> pendingInvites,
+                            @Nullable List<StageInviteInfo> pendingInviteDetails, ChatState chat,
+                            @Nullable Engagement.Snapshot engagement) {
+        this(speakers, audienceCount, audience, handRaiseQueue, handRaiseProfiles, hostMuted, moderators,
+                pendingInvites, pendingInviteDetails, chat, engagement, null);
     }
 }

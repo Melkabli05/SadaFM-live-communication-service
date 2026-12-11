@@ -82,7 +82,7 @@ public class RosterRepository extends RedisRepository {
                 new String[]{PresenceRepository.key(roomId), StageRepository.stageKey(roomId),
                         StageRepository.queueKey(roomId), StageRepository.moderatorsKey(roomId), StageRepository.seatModesKey(roomId),
                         StageRepository.selfMuteKey(roomId), StageRepository.micMuteKey(roomId), StageRepository.invitesKey(roomId),
-                        LeaseRepository.hostLeaseKey(roomId)},
+                        LeaseRepository.hostLeaseKey(roomId), StageRepository.queueMetaKey(roomId)},
                 hostId.toString(), successorUserId == null ? "" : successorUserId.toString(),
                 Long.toString(presence.freshnessCutoff().toEpochMilli()), Long.toString(clock.millis()),
                 ttlSeconds, abruptExpiry ? "1" : "0");
@@ -124,11 +124,12 @@ public class RosterRepository extends RedisRepository {
         RedisFuture<Long> present = redis.zrem(PresenceRepository.key(roomId), id);
         RedisFuture<Long> userIndex = redis.hdel(PresenceRepository.USER_ROOM_KEY, id);
         RedisFuture<Long> queued = redis.zrem(StageRepository.queueKey(roomId), id);
+        RedisFuture<Long> queueMeta = redis.hdel(StageRepository.queueMetaKey(roomId), id);
         RedisFuture<Long> inviteZset = redis.zrem(StageRepository.invitesKey(roomId), id);
         RedisFuture<Long> inviteKey = redis.del(StageRepository.inviteKey(roomId, userId));
         RedisFuture<Long> mod = redis.srem(StageRepository.moderatorsKey(roomId), id);
         RedisFuture<Double> seat = redis.zscore(StageRepository.stageKey(roomId), id);
-        await(present, userIndex, queued, inviteZset, inviteKey, mod, seat);
+        await(present, userIndex, queued, queueMeta, inviteZset, inviteKey, mod, seat);
         boolean wasInvited = inviteZset.toCompletableFuture().join() > 0 || inviteKey.toCompletableFuture().join() > 0;
         return new Departure(
                 present.toCompletableFuture().join() > 0,

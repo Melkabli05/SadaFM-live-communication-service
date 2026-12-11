@@ -20,7 +20,9 @@ import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
+import io.micronaut.core.annotation.Nullable;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer;
 import com.sadafm.livecommunication.stage.service.StageSeatSynchronizer.SeatConfiguration;
 import jakarta.inject.Singleton;
@@ -73,7 +75,9 @@ class EngagementServiceImpl implements EngagementService {
         sourceValidator.validate(safe.source());
         Engagement.Update update = requireValue(engagement.start(roomId, userId, safe.type(), safe.prompt(), safe.stem(),
                 safe.speakerUserId(), safe.durationSeconds(), safe.statements(), safe.oddIndex(), safe.oddExplanation(), safe.options(),
-                safe.answerIndex(), safe.answerText(), safe.flagAssetId(), safe.quizChain(), safe.wordChain()));
+                safe.answerIndex(), safe.explanation(), safe.answerText(), safe.flagAssetId(), safe.quizChain(),
+                safe.wordChain(), safe.difficulty(), safe.categoryLabel(), safe.packLabel(), safe.followUps(),
+                safe.vocabHint()));
         microphonePolicy.synchronize(
                 roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
@@ -87,7 +91,7 @@ class EngagementServiceImpl implements EngagementService {
                 || request.answerIndex() != null || request.quizChain() != null || request.wordChain() != null
                 || request.statements() != null || request.answerText() != null || request.source() != null
                 || request.flagAssetId() != null || request.stem() != null || request.oddIndex() != null
-                || request.oddExplanation() != null) {
+                || request.oddExplanation() != null || request.explanation() != null) {
             throw ProblemType.INVALID_INPUT.because("Quiz pack selection cannot be mixed with custom quiz content");
         }
 
@@ -95,12 +99,12 @@ class EngagementServiceImpl implements EngagementService {
         QuizQuestion first = pack.questions().getFirst();
         var queued = pack.questions().stream().skip(1)
                 .map(question -> new EngagementRequests.QuizItem(question.prompt(), question.options(),
-                        question.answerIndex(), question.flagAssetId()))
+                        question.answerIndex(), question.flagAssetId(), question.explanation()))
                 .toList();
         var chain = queued.isEmpty() ? null : new EngagementRequests.QuizChain(pack.title(), queued);
         return new EngagementRequests.Start(Engagement.Mode.QUIZ_ROUND, first.prompt(), null,
                 request.speakerUserId(), request.durationSeconds(), null, null, null, first.options(),
-                first.answerIndex(), null, chain, null, null, first.flagAssetId());
+                first.answerIndex(), first.explanation(), null, chain, null, null, first.flagAssetId());
     }
 
     @Override
@@ -143,6 +147,21 @@ class EngagementServiceImpl implements EngagementService {
         if (cleaned == null) throw ProblemType.INVALID_INPUT.because("A story line cannot be empty");
         ActionResult<Engagement.Update> result = engagement.recordStoryLine(roomId, userId, cleaned, userId.toString());
         Engagement.Update update = requireValue(result);
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update completeStory(UUID roomId, UUID userId, UUID activityId) {
+        Engagement.Update update = requireValue(engagement.completeStory(roomId, userId, activityId));
+        announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
+        return update;
+    }
+
+    @Override
+    public Engagement.Update recordStoryConsent(UUID roomId, UUID userId, UUID activityId,
+                                                Engagement.StoryConsent consent) {
+        Engagement.Update update = requireValue(engagement.recordStoryConsent(roomId, userId, activityId, consent));
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -199,7 +218,12 @@ class EngagementServiceImpl implements EngagementService {
         if (question == null || optionA == null || optionB == null) {
             throw ProblemType.INVALID_INPUT.because("Poll question and options must contain visible text within the allowed limits");
         }
-        Engagement.Update update = requireValue(engagement.openPoll(roomId, userId, question, optionA, optionB));
+        boolean anonymous = !Boolean.FALSE.equals(request.anonymous());
+        boolean hideResultsUntilClose = Boolean.TRUE.equals(request.hideResultsUntilClose());
+        Long endsAt = request.durationSeconds() == null ? null
+                : clock.millis() + request.durationSeconds() * 1000L;
+        Engagement.Update update = requireValue(engagement.openPoll(roomId, userId, question, optionA, optionB,
+                anonymous, hideResultsUntilClose, endsAt));
         announce(roomId, RoomEventType.POLL_OPENED, update);
         return update;
     }
@@ -250,10 +274,27 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     @Override
-    public void joinMicroMic(UUID roomId, UUID userId) {
+    public void joinMicroMic(UUID roomId, UUID userId, @Nullable QueueJoinRequest request) {
         ActionResult<Engagement.SeatPass> result = engagement.microJoin(roomId, userId);
         if (result.outcome() == Outcome.FORBIDDEN) {
             throw ProblemType.NOT_IN_ROOM.because("Micro-Mic is unavailable");
+        }
+        if (result.outcome() == Outcome.FULL) {
+            // Stage full: queue for a 30s mic instead of failing. Mode is
+            // forced to MICRO_MIC whatever the client sent.
+            var queued = new QueueJoinRequest(
+                    request == null ? null : request.intent(),
+                    Engagement.SeatMode.MICRO_MIC,
+                    request != null && request.shareIntentOrFalse());
+            switch (stage.raiseHand(roomId, userId, queued)) {
+                case QUEUED, ALREADY_QUEUED -> {
+                    gateway.updateParticipantAttributes(roomId, userId, Map.of("position", "QUEUED"));
+                    events.announceStage(roomId, RoomEventType.HAND_RAISED, userId);
+                    return;
+                }
+                case ALREADY_ON_STAGE -> throw ProblemType.ALREADY_ON_STAGE.because(userId + " is already on stage");
+                case MODERATOR -> throw ProblemType.STAGE_FULL.because("All stage seats are taken");
+            }
         }
         Engagement.SeatPass seat = requireOutcome(result, Outcome.SEATED);
         finishSeat(roomId, userId, seat.joinedAt(), seat.softExpiresAt());

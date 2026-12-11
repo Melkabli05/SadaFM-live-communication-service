@@ -1,4 +1,4 @@
--- KEYS: presence, stage, hand-raise queue, moderators, seat modes, self mute, host mute, stage invites, host lease
+-- KEYS: presence, stage, hand-raise queue, moderators, seat modes, self mute, host mute, stage invites, host lease, queue meta
 -- ARGV: hostId, successorUserId ('' if none), freshnessCutoffMillis, nowMillis, ttlSeconds, abruptExpiry ('1' or '0')
 local hostId = ARGV[1]
 local successorId = ARGV[2]
@@ -10,6 +10,7 @@ local invitePrefix = string.gsub(KEYS[1], ':presence$', ':stage-invite:')
 
 local function clearRequests(userId)
   redis.call('ZREM', KEYS[3], userId)
+  if KEYS[10] then redis.call('HDEL', KEYS[10], userId) end
   redis.call('ZREM', KEYS[8], userId)
   redis.call('DEL', invitePrefix .. userId)
 end

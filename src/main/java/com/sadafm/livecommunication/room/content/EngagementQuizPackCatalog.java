@@ -57,5 +57,5 @@ public class EngagementQuizPackCatalog {
     @Serdeable
     public record QuizQuestion(String id, String prompt, List<String> options, int answerIndex,
                                @Nullable String flagAssetId, String categoryId, String categoryLabel,
-                               String difficulty) {}
+                               String difficulty, @Nullable String explanation) {}
 }

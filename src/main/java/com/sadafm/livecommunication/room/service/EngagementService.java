@@ -2,7 +2,9 @@ package com.sadafm.livecommunication.room.service;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
+import com.sadafm.livecommunication.stage.dto.request.QueueJoinRequest;
 import io.micronaut.core.annotation.NonNull;
+import io.micronaut.core.annotation.Nullable;
 
 import java.util.UUID;
 
@@ -13,6 +15,9 @@ public interface EngagementService {
     Engagement.Update advanceWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update stopWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update recordStoryLine(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String text);
+    Engagement.Update completeStory(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId);
+    Engagement.Update recordStoryConsent(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId,
+                                         @NonNull Engagement.StoryConsent consent);
     Engagement.Update recordWordGuess(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.WordGuess request);
     Engagement.Update revealWordHint(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId);
     Engagement.Update submit(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Statements request);
@@ -24,7 +29,8 @@ public interface EngagementService {
     Engagement.Update toggleMicroMic(@NonNull UUID roomId, @NonNull UUID userId, boolean enabled);
     void invite(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId, @NonNull EngagementRequests.Note request);
     void respondToInvite(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Answer request);
-    void joinMicroMic(@NonNull UUID roomId, @NonNull UUID userId);
+    void joinMicroMic(@NonNull UUID roomId, @NonNull UUID userId,
+                      @Nullable QueueJoinRequest request);
     void promoteMicroMic(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId);
     void extendMicroMic(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID targetUserId);
 }
