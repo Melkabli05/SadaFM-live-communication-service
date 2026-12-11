@@ -35,6 +35,7 @@ dependencies {
     implementation("io.micronaut:micronaut-management")   // /health for the load balancer or orchestrator
     implementation("io.micronaut:micronaut-http-client")
     implementation("io.micronaut.security:micronaut-security-jwt")
+    implementation("com.nimbusds:nimbus-jose-jwt") // DPoP proof verification, version from platform BOM
 
     // PostgreSQL: persistent room metadata
     implementation("io.micronaut.data:micronaut-data-jdbc")

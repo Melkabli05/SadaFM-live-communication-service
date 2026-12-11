@@ -39,7 +39,8 @@ micronaut:
         web:
           allowed-origins-regex: ${CORS_ALLOWED_ORIGINS:.*}
           allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-          allowed-headers: [Authorization, Content-Type]
+          allowed-headers: [Authorization, Content-Type, DPoP, Last-Event-ID, If-None-Match]
+          exposed-headers: [ETag]
           max-age: 3600
 
   caches:
@@ -89,3 +90,13 @@ endpoints:
 
 notifications:
   internal-secret: ${NOTIFICATIONS_INTERNAL_SECRET:}
+
+# DPoP (RFC 9449): enabled=false until rollout; require=false accepts Bearer+DPoP, true is strict.
+dpop:
+  enabled: ${DPOP_ENABLED:false}
+  require: ${DPOP_REQUIRE:false}
+  public-origins: ${DPOP_PUBLIC_ORIGINS:https://sadafm.com,https://live-communication-service.onrender.com}
+  max-proof-age: PT60S
+  future-leeway: PT30S
+  jti-ttl: PT300S
+  allowed-algorithms: [ES256]
