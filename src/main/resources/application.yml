@@ -95,7 +95,10 @@ notifications:
 dpop:
   enabled: ${DPOP_ENABLED:false}
   require: ${DPOP_REQUIRE:false}
-  public-origins: ${DPOP_PUBLIC_ORIGINS:https://sadafm.com,https://www.sadafm.com,https://live-communication-service.onrender.com}
+  public-origins:
+    - https://sadafm.com
+    - https://www.sadafm.com
+    - https://live-communication-service.onrender.com
   max-proof-age: PT60S
   future-leeway: PT30S
   jti-ttl: PT300S
