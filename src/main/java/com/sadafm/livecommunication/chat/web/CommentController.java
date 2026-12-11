@@ -5,6 +5,9 @@ import com.sadafm.livecommunication.chat.domain.RoomComment;
 import com.sadafm.livecommunication.chat.dto.request.PinTopicRequest;
 import com.sadafm.livecommunication.chat.dto.request.PostCommentRequest;
 import com.sadafm.livecommunication.chat.dto.request.ReactionRequest;
+import com.sadafm.livecommunication.chat.dto.request.ResolveCorrectionRequest;
+import com.sadafm.livecommunication.chat.dto.request.TranslateCommentRequest;
+import com.sadafm.livecommunication.chat.dto.response.CommentTranslationResponse;
 import com.sadafm.livecommunication.chat.service.CommentService;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.http.HttpStatus;
@@ -100,5 +103,23 @@ class CommentController {
     @Status(HttpStatus.NO_CONTENT)
     void unpinComment(UUID roomId, UUID commentId, @CurrentUser UUID userId) {
         comments.unpinComment(roomId, userId, commentId);
+    }
+
+    /** The corrected person's answer to a suggestion: {@code ACCEPTED} or {@code DISMISSED}. Only they may call this. */
+    @Put("/{commentId}/correction-resolution")
+    @Status(HttpStatus.NO_CONTENT)
+    void resolveCorrection(UUID roomId, UUID commentId, @CurrentUser UUID userId,
+                           @Body @Valid ResolveCorrectionRequest request) {
+        comments.resolveCorrection(roomId, userId, commentId, request.status());
+    }
+
+    /**
+     * This comment in the caller's language, for the caller only. Answers {@code UNAVAILABLE} (200) while no translation
+     * provider is configured, so clients render a quiet unavailable state rather than an error.
+     */
+    @Post("/{commentId}/translation")
+    CommentTranslationResponse translate(UUID roomId, UUID commentId, @CurrentUser UUID userId,
+                                         @Body @Valid TranslateCommentRequest request) {
+        return comments.translate(roomId, userId, commentId, request.targetLanguage());
     }
 }

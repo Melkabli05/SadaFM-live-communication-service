@@ -10,6 +10,8 @@ public enum ChatEventType {
     COMMENT_PINNED,
     /** The host unpinned a comment. */
     COMMENT_UNPINNED,
+    /** The person a correction was suggested to accepted or dismissed it; the event carries the new status. */
+    CORRECTION_RESOLVED,
     /** The host muted someone in the chat: they may keep listening and speaking, but cannot comment. */
     CHAT_MUTED,
     CHAT_UNMUTED,

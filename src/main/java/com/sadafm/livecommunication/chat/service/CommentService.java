@@ -3,6 +3,8 @@ package com.sadafm.livecommunication.chat.service;
 import com.sadafm.livecommunication.chat.domain.ChatState;
 import com.sadafm.livecommunication.chat.domain.CommentMention;
 import com.sadafm.livecommunication.chat.domain.CommentType;
+import com.sadafm.livecommunication.chat.domain.CorrectionStatus;
+import com.sadafm.livecommunication.chat.dto.response.CommentTranslationResponse;
 import com.sadafm.livecommunication.chat.domain.Reaction;
 import com.sadafm.livecommunication.chat.domain.RoomComment;
 import io.micronaut.core.annotation.NonNull;
@@ -65,4 +67,20 @@ public interface CommentService {
 
     /** Host-only. Unpins a comment, clearing its pinned timestamp. 404 {@code comment-not-found} if the comment is gone. */
     void unpinComment(@NonNull UUID roomId, @NonNull UUID hostId, @NonNull UUID commentId);
+
+    /**
+     * The corrected person's answer to a suggestion ({@code ACCEPTED} or {@code DISMISSED}); the room is told with
+     * {@code CORRECTION_RESOLVED}. Repeating the same answer is a no-op and tells nobody again. 400 {@code invalid-comment} for
+     * {@code PENDING}, 404 {@code comment-not-found}, 422 {@code not-a-correction}, 403 {@code not-correction-author} for anyone but the
+     * author of the corrected message, 409 {@code correction-already-resolved} for the opposite answer after resolving.
+     */
+    void resolveCorrection(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID commentId, @NonNull CorrectionStatus status);
+
+    /**
+     * This comment in {@code targetLanguage} (BCP 47), for this reader only: never stored, never broadcast. A correction translates its
+     * corrected phrase. Answers {@code UNAVAILABLE} while no translation provider is configured. 403 {@code not-in-room},
+     * 404 {@code comment-not-found}, 422 {@code comment-not-translatable} for a GIF.
+     */
+    CommentTranslationResponse translate(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID commentId,
+                                         @NonNull String targetLanguage);
 }

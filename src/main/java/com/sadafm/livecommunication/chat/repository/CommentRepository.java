@@ -2,6 +2,8 @@ package com.sadafm.livecommunication.chat.repository;
 
 import com.sadafm.livecommunication.chat.domain.ChatState;
 import com.sadafm.livecommunication.chat.domain.CommentReactions;
+import com.sadafm.livecommunication.chat.domain.CommentType;
+import com.sadafm.livecommunication.chat.domain.CorrectionStatus;
 import com.sadafm.livecommunication.chat.domain.Reaction;
 import com.sadafm.livecommunication.chat.domain.RoomComment;
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
@@ -56,6 +58,13 @@ public class CommentRepository extends RedisRepository {
     public record Reacted(Outcome outcome, @Nullable Reaction previous) {
         public enum Outcome {
             CHANGED, UNCHANGED, NOT_IN_ROOM, MUTED, NO_SUCH_COMMENT
+        }
+    }
+
+    /** What answering a correction came to. {@code ALREADY_RESOLVED} carries the status it already had, so a repeat of the same answer is a no-op. */
+    public record Resolved(Outcome outcome, @Nullable CorrectionStatus status) {
+        public enum Outcome {
+            RESOLVED, NO_SUCH_COMMENT, NOT_A_CORRECTION, NOT_CORRECTED_AUTHOR, ALREADY_RESOLVED
         }
     }
 
@@ -253,11 +262,7 @@ public class CommentRepository extends RedisRepository {
         for (String raw : allComments) {
             Optional<RoomComment> maybe = read(roomId, raw);
             if (maybe.isPresent() && maybe.get().id().equals(commentId)) {
-                RoomComment comment = maybe.get();
-                RoomComment pinned = new RoomComment(comment.id(), comment.authorId(), comment.type(), comment.content(),
-                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), clock.instant(),
-                        comment.tip(), comment.mentions(), comment.width(), comment.height());
-                String newRaw = write(pinned);
+                String newRaw = write(maybe.get().withPinnedAt(clock.instant()));
                 return connection.sync().lset(commentsKey(roomId), allComments.indexOf(raw), newRaw) != null;
             }
         }
@@ -269,15 +274,73 @@ public class CommentRepository extends RedisRepository {
         for (String raw : allComments) {
             Optional<RoomComment> maybe = read(roomId, raw);
             if (maybe.isPresent() && maybe.get().id().equals(commentId)) {
-                RoomComment comment = maybe.get();
-                RoomComment unpinned = new RoomComment(comment.id(), comment.authorId(), comment.type(), comment.content(),
-                        comment.correctedContent(), comment.replyTo(), comment.createdAt(), null,
-                        comment.tip(), comment.mentions(), comment.width(), comment.height());
-                String newRaw = write(unpinned);
+                String newRaw = write(maybe.get().withPinnedAt(null));
                 return connection.sync().lset(commentsKey(roomId), allComments.indexOf(raw), newRaw) != null;
             }
         }
         return false;
+    }
+
+    /** One comment by id, if it is still in the kept history. */
+    public Optional<RoomComment> find(UUID roomId, UUID commentId) {
+        for (String raw : connection.sync().lrange(commentsKey(roomId), 0, -1)) {
+            Optional<RoomComment> parsed = read(roomId, raw);
+            if (parsed.isPresent() && parsed.get().id().equals(commentId)) {
+                return parsed;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Records the corrected person's answer on a correction, in place in the history list (the same read-modify-write the pin uses; the
+     * list is capped at {@link #KEPT}, so the scan stays short). Only the author of the corrected message may answer: that author was
+     * captured on the correction when it was posted, with the {@code replyTo} comment's author as the fallback for older corrections.
+     * Answering twice with the same status is a no-op; answering the other way once resolved is refused.
+     */
+    public Resolved resolveCorrection(UUID roomId, UUID userId, UUID commentId, CorrectionStatus status) {
+        List<String> allComments = connection.sync().lrange(commentsKey(roomId), 0, -1);
+        RoomComment correction = null;
+        String correctionRaw = null;
+        UUID replyToAuthorId = null;
+        for (String raw : allComments) {
+            Optional<RoomComment> maybe = read(roomId, raw);
+            if (maybe.isEmpty()) {
+                continue;
+            }
+            if (maybe.get().id().equals(commentId)) {
+                correction = maybe.get();
+                correctionRaw = raw;
+            }
+        }
+        if (correction == null) {
+            return new Resolved(Resolved.Outcome.NO_SUCH_COMMENT, null);
+        }
+        if (correction.type() != CommentType.CORRECTION) {
+            return new Resolved(Resolved.Outcome.NOT_A_CORRECTION, null);
+        }
+        UUID correctedAuthorId = correction.correctionForAuthorId();
+        if (correctedAuthorId == null && correction.replyTo() != null) {
+            for (String raw : allComments) {
+                Optional<RoomComment> maybe = read(roomId, raw);
+                if (maybe.isPresent() && maybe.get().id().equals(correction.replyTo())) {
+                    replyToAuthorId = maybe.get().authorId();
+                    break;
+                }
+            }
+            correctedAuthorId = replyToAuthorId;
+        }
+        if (correctedAuthorId == null || !correctedAuthorId.equals(userId)) {
+            return new Resolved(Resolved.Outcome.NOT_CORRECTED_AUTHOR, null);
+        }
+        CorrectionStatus current = correction.correctionStatus() == null
+                ? CorrectionStatus.PENDING : correction.correctionStatus();
+        if (current != CorrectionStatus.PENDING) {
+            return new Resolved(Resolved.Outcome.ALREADY_RESOLVED, current);
+        }
+        String newRaw = write(correction.withCorrectionStatus(status));
+        connection.sync().lset(commentsKey(roomId), allComments.indexOf(correctionRaw), newRaw);
+        return new Resolved(Resolved.Outcome.RESOLVED, status);
     }
 
     /** The chat of a room that has closed. (The per-person counters and what each person reacted with expire on their own.) */

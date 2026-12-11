@@ -17,42 +17,47 @@ import java.util.UUID;
  * @param topic        the pinned topic, for {@code TOPIC_CHANGED}; absent when it was cleared
  * @param reaction     what they now react with, for {@code COMMENT_REACTED}; absent when they took it back
  * @param previous     what they reacted with before, for {@code COMMENT_REACTED}; absent when it is their first
+ * @param correctionStatus the correction's new status, for {@code CORRECTION_RESOLVED} ({@code commentId} is the correction)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Serdeable
 public record ChatEvent(ChatEventType type, UUID roomId, Instant timestamp, @Nullable RoomComment comment, @Nullable UUID commentId,
                         @Nullable UUID targetUserId, @Nullable String topic, @Nullable Reaction reaction,
-                        @Nullable Reaction previous) {
+                        @Nullable Reaction previous, @Nullable CorrectionStatus correctionStatus) {
 
     public static ChatEvent posted(UUID roomId, Instant at, RoomComment comment) {
-        return new ChatEvent(ChatEventType.COMMENT_POSTED, roomId, at, comment, null, null, null, null, null);
+        return new ChatEvent(ChatEventType.COMMENT_POSTED, roomId, at, comment, null, null, null, null, null, null);
     }
 
     public static ChatEvent deleted(UUID roomId, Instant at, UUID commentId) {
-        return new ChatEvent(ChatEventType.COMMENT_DELETED, roomId, at, null, commentId, null, null, null, null);
+        return new ChatEvent(ChatEventType.COMMENT_DELETED, roomId, at, null, commentId, null, null, null, null, null);
     }
 
     public static ChatEvent muted(UUID roomId, Instant at, UUID userId) {
-        return new ChatEvent(ChatEventType.CHAT_MUTED, roomId, at, null, null, userId, null, null, null);
+        return new ChatEvent(ChatEventType.CHAT_MUTED, roomId, at, null, null, userId, null, null, null, null);
     }
 
     public static ChatEvent unmuted(UUID roomId, Instant at, UUID userId) {
-        return new ChatEvent(ChatEventType.CHAT_UNMUTED, roomId, at, null, null, userId, null, null, null);
+        return new ChatEvent(ChatEventType.CHAT_UNMUTED, roomId, at, null, null, userId, null, null, null, null);
     }
 
     public static ChatEvent topic(UUID roomId, Instant at, @Nullable String topic) {
-        return new ChatEvent(ChatEventType.TOPIC_CHANGED, roomId, at, null, null, null, topic, null, null);
+        return new ChatEvent(ChatEventType.TOPIC_CHANGED, roomId, at, null, null, null, topic, null, null, null);
     }
 
     public static ChatEvent reacted(UUID roomId, Instant at, UUID commentId, UUID userId, @Nullable Reaction reaction, @Nullable Reaction previous) {
-        return new ChatEvent(ChatEventType.COMMENT_REACTED, roomId, at, null, commentId, userId, null, reaction, previous);
+        return new ChatEvent(ChatEventType.COMMENT_REACTED, roomId, at, null, commentId, userId, null, reaction, previous, null);
     }
 
     public static ChatEvent pinned(UUID roomId, Instant at, UUID commentId) {
-        return new ChatEvent(ChatEventType.COMMENT_PINNED, roomId, at, null, commentId, null, null, null, null);
+        return new ChatEvent(ChatEventType.COMMENT_PINNED, roomId, at, null, commentId, null, null, null, null, null);
     }
 
     public static ChatEvent unpinned(UUID roomId, Instant at, UUID commentId) {
-        return new ChatEvent(ChatEventType.COMMENT_UNPINNED, roomId, at, null, commentId, null, null, null, null);
+        return new ChatEvent(ChatEventType.COMMENT_UNPINNED, roomId, at, null, commentId, null, null, null, null, null);
+    }
+
+    public static ChatEvent correctionResolved(UUID roomId, Instant at, UUID commentId, CorrectionStatus status) {
+        return new ChatEvent(ChatEventType.CORRECTION_RESOLVED, roomId, at, null, commentId, null, null, null, null, status);
     }
 }

@@ -4,6 +4,9 @@ import com.sadafm.livecommunication.chat.domain.ChatEvent;
 import com.sadafm.livecommunication.chat.domain.ChatState;
 import com.sadafm.livecommunication.chat.domain.CommentMention;
 import com.sadafm.livecommunication.chat.domain.CommentType;
+import com.sadafm.livecommunication.chat.domain.CorrectionStatus;
+import com.sadafm.livecommunication.chat.dto.response.CommentTranslationResponse;
+import com.sadafm.livecommunication.chat.translation.TranslationProvider;
 import com.sadafm.livecommunication.chat.domain.Reaction;
 import com.sadafm.livecommunication.chat.domain.RoomComment;
 import com.sadafm.livecommunication.chat.repository.CommentRepository;
@@ -59,6 +62,7 @@ class CommentServiceImpl implements CommentService {
     private final RoomNotificationService notifications;
     private final LiveKitGateway gateway;
     private final ReactionThrottle throttle;
+    private final TranslationProvider translation;
     private final Clock clock;
 
     @Override
@@ -105,8 +109,14 @@ class CommentServiceImpl implements CommentService {
 
         List<CommentMention> validatedMentions = sanitizeMentions(type, said, mentions);
 
+        // A correction remembers whose message it corrects, so that person can answer it even after the original
+        // falls out of the kept history. Server-derived from the reply target, never taken from the request.
+        UUID correctionForAuthorId = type == CommentType.CORRECTION && replyTo != null
+                ? comments.authorOf(roomId, replyTo).orElse(null)
+                : null;
         RoomComment comment = new RoomComment(UUID.randomUUID(), userId, type, said, corrected, replyTo,
-                clock.instant(), null, cleanedTip, validatedMentions, width, height);
+                clock.instant(), null, cleanedTip, validatedMentions, width, height,
+                type == CommentType.CORRECTION ? CorrectionStatus.PENDING : null, correctionForAuthorId);
         switch (comments.post(roomId, userId, comment)) {
             case NOT_IN_ROOM -> throw notInRoom(roomId, userId);
             case MUTED -> throw ProblemType.CHAT_MUTED.because("The host has muted you in this room's chat");
@@ -264,6 +274,55 @@ class CommentServiceImpl implements CommentService {
         } else {
             throw ProblemType.COMMENT_NOT_FOUND.because("Comment " + commentId + " is not in this room's chat");
         }
+    }
+
+    @Override
+    public void resolveCorrection(UUID roomId, UUID userId, UUID commentId, CorrectionStatus status) {
+        rooms.getRequiredActiveRoom(roomId);
+        if (status == CorrectionStatus.PENDING) {
+            throw ProblemType.INVALID_COMMENT.because("A correction is answered by accepting or dismissing it");
+        }
+        CommentRepository.Resolved resolved = comments.resolveCorrection(roomId, userId, commentId, status);
+        switch (resolved.outcome()) {
+            case RESOLVED -> gateway.broadcastChatEvent(
+                    ChatEvent.correctionResolved(roomId, clock.instant(), commentId, status));
+            case NO_SUCH_COMMENT -> throw ProblemType.COMMENT_NOT_FOUND
+                    .because("Comment " + commentId + " is not in this room's chat");
+            case NOT_A_CORRECTION -> throw ProblemType.NOT_A_CORRECTION
+                    .because("Comment " + commentId + " is not a correction");
+            case NOT_CORRECTED_AUTHOR -> throw ProblemType.NOT_CORRECTION_AUTHOR
+                    .because("Only the person whose message was corrected can answer this suggestion");
+            case ALREADY_RESOLVED -> {
+                // The same answer again is a no-op (a double tap, a retried request); the opposite one is refused.
+                if (resolved.status() != status) {
+                    throw ProblemType.CORRECTION_ALREADY_RESOLVED
+                            .because("This correction was already " + resolved.status().name().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+    }
+
+    @Override
+    public CommentTranslationResponse translate(UUID roomId, UUID userId, UUID commentId, String targetLanguage) {
+        rooms.getRequiredActiveRoom(roomId);
+        if (!presence.isPresent(roomId, userId)) {
+            throw notInRoom(roomId, userId);
+        }
+        RoomComment comment = comments.find(roomId, commentId).orElseThrow(() -> ProblemType.COMMENT_NOT_FOUND
+                .because("Comment " + commentId + " is not in this room's chat"));
+        if (comment.type() == CommentType.GIF) {
+            throw ProblemType.COMMENT_NOT_TRANSLATABLE.because("A GIF has no text to translate");
+        }
+        // A correction is read as its corrected phrase; a plain comment as what was said.
+        String text = comment.type() == CommentType.CORRECTION && comment.correctedContent() != null
+                ? comment.correctedContent() : comment.content();
+        if (!translation.available()) {
+            return CommentTranslationResponse.unavailable(commentId, targetLanguage);
+        }
+        return translation.translate(text, targetLanguage)
+                .map(result -> new CommentTranslationResponse(commentId, CommentTranslationResponse.Status.TRANSLATED,
+                        targetLanguage, result.text(), result.detectedSourceLanguage()))
+                .orElseGet(() -> CommentTranslationResponse.unavailable(commentId, targetLanguage));
     }
 
     private static @Nullable List<CommentMention> sanitizeMentions(CommentType type,
