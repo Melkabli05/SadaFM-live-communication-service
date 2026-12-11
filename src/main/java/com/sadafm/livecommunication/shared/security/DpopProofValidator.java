@@ -203,7 +203,10 @@ class DpopProofValidator implements GenericJwtClaimsValidator<HttpRequest<?>> {
         // origin (DPOP_PUBLIC_ORIGINS) or the forwarded-host-resolved origin. This survives
         // Vercel/Render rewriting X-Forwarded-Host, the suspected 30 Nov failure.
         if (!htuMatches(htu, request)) {
-            LOG.warn("DPoP proof rejected: htu is not this request's URI");
+            // URLs only: the claimed htu and every expected candidate, so a host/path
+            // mismatch (www vs apex, rewrite path change) is diagnosable from logs alone.
+            LOG.warn("DPoP proof rejected: htu is not this request's URI; htu={} expected={}",
+                    htu, expectedHtuCandidates(request));
             return false;
         }
 
@@ -289,18 +292,29 @@ class DpopProofValidator implements GenericJwtClaimsValidator<HttpRequest<?>> {
 
 
     private boolean htuMatches(String htu, HttpRequest<?> request) {
+        for (String candidate : expectedHtuCandidates(request)) {
+            if (uriEquals(htu, candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every URI this proof may legitimately name: allowlisted public origins + path, then forwarded-host expected. */
+    private List<String> expectedHtuCandidates(HttpRequest<?> request) {
         String rawPath = request.getUri().getRawPath();
         String path = rawPath != null ? rawPath : request.getPath();
+        List<String> candidates = new java.util.ArrayList<>();
         List<String> origins = properties.publicOrigins();
         if (origins != null) {
             for (String origin : origins) {
-                if (origin != null && !origin.isBlank()
-                        && uriEquals(htu, origin.trim().replaceAll("/+$", "") + path)) {
-                    return true;
+                if (origin != null && !origin.isBlank()) {
+                    candidates.add(origin.trim().replaceAll("/+$", "") + path);
                 }
             }
         }
-        return uriEquals(htu, expectedHtu(request));
+        candidates.add(expectedHtu(request));
+        return candidates;
     }
 
     private static boolean hasCnfJkt(Claims claims) {
