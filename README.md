@@ -151,6 +151,14 @@ Conventions the code follows (and `LiveKitGatewayImplTest` pins down):
 
 ## Performance
 
+### Runtime metrics
+
+Micrometer records HTTP server/client request counts and p50/p95 timings, JVM/CPU measurements, and Hikari connection-pool activity. Values are
+process-local and reset when a free Render instance sleeps or restarts. `/metrics` is disabled by default. For a short diagnostic window, set
+`METRICS_ENDPOINT_ENABLED=true` in Render; the sensitive endpoint requires a valid bearer token, but access is not admin-only, so turn it off
+afterwards. Use the Neon and Upstash dashboards for project CU-hours, Redis command count, and bandwidth; those quotas cannot be inferred reliably
+from API request counts.
+
 Measured, not guessed. The database was benchmarked with `EXPLAIN (ANALYZE, BUFFERS)` on 300k rooms, 1.5k of them live (`perf/` reproduces it), and
 every hot request is counted by `PerformanceBudgetTest`: Redis **round trips** (what a request waits on over a network; commands sent together share
 one) and SQL statements. A regression fails a test instead of showing up as latency under load.
