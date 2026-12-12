@@ -1,0 +1,26 @@
+# The "dev" profile: local development only. Activate with MICRONAUT_ENVIRONMENTS=dev.
+# Production (the "cloud" profile on Render) never loads this file, so production
+# DPoP stays strict with only the production origins in application.yml.
+#
+# Why this exists: the frontend signs DPoP proofs for the URL the browser calls.
+# Locally that is http://localhost:4200/api/... (npm start) or
+# http://localhost:3000/api/... (npm run dev), and application.yml only allows
+# the production origins, so strict DPoP rejected every local sign-in with
+# "htu is not this request's URI". This profile adds the local dev origins.
+# The production origins are repeated because a profile list replaces the
+# application.yml list rather than merging with it.
+#
+# DPoP is on and required here by default, matching production, so local
+# sign-in exercises the same path. Set DPOP_REQUIRE=false to relax it.
+dpop:
+  enabled: ${DPOP_ENABLED:true}
+  require: ${DPOP_REQUIRE:true}
+  public-origins:
+    - https://sadafm.com
+    - https://www.sadafm.com
+    - https://jtalk-mocha.vercel.app
+    - https://live-communication-service.onrender.com
+    - http://localhost:4200
+    - http://127.0.0.1:4200
+    - http://localhost:3000
+    - http://127.0.0.1:3000

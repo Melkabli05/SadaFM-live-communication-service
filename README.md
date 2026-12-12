@@ -41,7 +41,10 @@ export AUTH0_AUDIENCE=https://api.jtalk.app   # the Auth0 API identifier (the sa
 export LIVEKIT_URL=wss://...    # your LiveKit Cloud project (or a self-hosted server)
 export LIVEKIT_API_KEY=...
 export LIVEKIT_API_SECRET=...
-./gradlew run
+# Local sign-in needs the dev profile: strict DPoP in application.yml only allows
+# production origins, so proofs signed for http://localhost:4200 are rejected.
+# application-dev.yml adds the local dev origins and turns DPoP on, matching production.
+MICRONAUT_ENVIRONMENTS=dev ./gradlew run
 ```
 
 ## Running against the hosted services (`cloud` profile)
