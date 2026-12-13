@@ -42,6 +42,7 @@ dependencies {
     implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry-http")
     implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry-jdbc")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+    implementation("io.opentelemetry:opentelemetry-sdk-trace") // Sampler API for ErrorProneRouteSampler, version from platform BOM
     implementation("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0")
     implementation("io.micronaut:micronaut-http-client")
     implementation("io.micronaut.security:micronaut-security-jwt")

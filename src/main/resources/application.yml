@@ -86,6 +86,10 @@ micronaut:
 # OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf. The SDK appends /v1/traces and
 # /v1/logs; the Micrometer registry above appends /v1/metrics to the same base.
 # Health probes are excluded so Render's checks do not spend the sampling budget.
+# Sampling is head-based (ErrorProneRouteSampler): the ratio below applies to every
+# root trace except POST /webhooks/livekit, which is always sampled. Head sampling
+# cannot keep 100% of errors - that needs tail sampling in a collector; see the
+# staging notes. OTEL_TRACES_SAMPLER=always_on still samples everything.
 otel:
   service:
     name: ${OTEL_SERVICE_NAME:live-communication-service}
