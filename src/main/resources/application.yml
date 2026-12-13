@@ -24,6 +24,9 @@ micronaut:
         resourceAttributes:
           service.name: ${OTEL_SERVICE_NAME:live-communication-service}
           deployment.environment: ${OTEL_DEPLOYMENT_ENVIRONMENT:development}
+          # Grafana host identification for Docker/Render (no k8s.node.name/host.id):
+          # RENDER_SERVICE_ID is stable and unique per Render service.
+          grafana.host.id: ${RENDER_SERVICE_ID:live-communication-service}
   http:
     services:
       user-service:
@@ -94,7 +97,7 @@ otel:
   service:
     name: ${OTEL_SERVICE_NAME:live-communication-service}
   resource:
-    attributes: deployment.environment=${OTEL_DEPLOYMENT_ENVIRONMENT:development}
+    attributes: deployment.environment=${OTEL_DEPLOYMENT_ENVIRONMENT:development},grafana.host.id=${RENDER_SERVICE_ID:live-communication-service}
   traces:
     exporter: ${OTEL_TRACES_EXPORTER:none}
     sampler: ${OTEL_TRACES_SAMPLER:parentbased_traceidratio}
