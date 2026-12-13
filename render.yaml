@@ -62,3 +62,9 @@ services:
       - fromGroup: sadafm-otel-shared
       - key: OTEL_SERVICE_NAME
         value: live-communication-service
+      # Service-level identity wins over the shared group, so a dashboard
+      # group edit cannot split this service into unknown duplicates.
+      - key: OTEL_DEPLOYMENT_ENVIRONMENT
+        value: production
+      - key: OTEL_RESOURCE_ATTRIBUTES
+        value: service.name=live-communication-service,service.namespace=sadafm,deployment.environment=production,deployment.environment.name=production,grafana.host.id=live-communication-service

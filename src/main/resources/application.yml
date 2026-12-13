@@ -25,9 +25,10 @@ micronaut:
           service.namespace: sadafm
           service.name: ${OTEL_SERVICE_NAME:live-communication-service}
           deployment.environment: ${OTEL_DEPLOYMENT_ENVIRONMENT:development}
+          deployment.environment.name: ${OTEL_DEPLOYMENT_ENVIRONMENT:development}
           # Grafana host identification for Docker/Render (no k8s.node.name/host.id):
-          # RENDER_SERVICE_ID is stable and unique per Render service.
-          grafana.host.id: ${RENDER_SERVICE_ID:live-communication-service}
+          # Stable service-scoped host identity, identical on metrics/traces/logs.
+          grafana.host.id: live-communication-service
   http:
     services:
       user-service:
@@ -98,7 +99,7 @@ otel:
   service:
     name: ${OTEL_SERVICE_NAME:live-communication-service}
   resource:
-    attributes: service.namespace=sadafm,deployment.environment=${OTEL_DEPLOYMENT_ENVIRONMENT:development},grafana.host.id=${RENDER_SERVICE_ID:live-communication-service}
+    attributes: service.name=${OTEL_SERVICE_NAME:live-communication-service},service.namespace=sadafm,deployment.environment=${OTEL_DEPLOYMENT_ENVIRONMENT:development},deployment.environment.name=${OTEL_DEPLOYMENT_ENVIRONMENT:development},grafana.host.id=live-communication-service
   traces:
     exporter: ${OTEL_TRACES_EXPORTER:none}
     sampler: ${OTEL_TRACES_SAMPLER:parentbased_traceidratio}
