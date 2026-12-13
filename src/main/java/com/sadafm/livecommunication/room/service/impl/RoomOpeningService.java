@@ -16,6 +16,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.RoomParticipantAttributes;
+import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import io.micronaut.cache.annotation.CacheInvalidate;
 import jakarta.inject.Singleton;
@@ -45,6 +46,7 @@ class RoomOpeningService {
     private final RoomMapper mapper;
     private final RoomFeed feed;
     private final RoomNotificationService notifications;
+    private final BusinessMetrics metrics;
 
     @CacheInvalidate(value = "room-feed", all = true)
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
@@ -92,6 +94,7 @@ class RoomOpeningService {
             throw e;
         }
 
+        metrics.roomCreated();
         log.info("Created voice room {} hosted by {}", saved.id(), hostId);
         publishOpenedRoom(session, saved, hostId, hostPreview);
         return session;

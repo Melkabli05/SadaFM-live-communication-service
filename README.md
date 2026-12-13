@@ -153,11 +153,33 @@ Conventions the code follows (and `LiveKitGatewayImplTest` pins down):
 
 ### Runtime metrics
 
-Micrometer records HTTP server/client request counts and p50/p95 timings, JVM/CPU measurements, and Hikari connection-pool activity. Values are
-process-local and reset when a free Render instance sleeps or restarts. `/metrics` is disabled by default. For a short diagnostic window, set
-`METRICS_ENDPOINT_ENABLED=true` in Render; the sensitive endpoint requires a valid bearer token, but access is not admin-only, so turn it off
-afterwards. Use the Neon and Upstash dashboards for project CU-hours, Redis command count, and bandwidth; those quotas cannot be inferred reliably
-from API request counts.
+Micrometer records HTTP server/client request counts and p50/p95 timings, JVM/CPU measurements, JDBC activity and Hikari pool gauges, plus
+bounded business counters (`sadafm.rooms.created`, `sadafm.room.joins` by position, `sadafm.quiz.completed` by scope,
+`sadafm.notifications.dispatched` by type and outcome, `sadafm.dpop.rejections` by reason; 32 series, never labelled by user, room, or
+language). Values are process-local and reset when a free Render instance sleeps or restarts. `/metrics` is disabled by default. For a short
+diagnostic window, set `METRICS_ENDPOINT_ENABLED=true` in Render; the sensitive endpoint requires a valid bearer token, but access is not
+admin-only, so turn it off afterwards. Use the Neon and Upstash dashboards for project CU-hours, Redis command count, and bandwidth; those
+quotas cannot be inferred reliably from API request counts.
+
+Metrics, traces, and logs export over OTLP to Grafana Cloud, opt-in per signal and off by default, the same setup as user-service. In
+Grafana Cloud, open your stack's **Configure** page in the OpenTelemetry tile and use its OTLP endpoint, protocol, and header values. Set
+these in the Render service environment:
+
+1. `OTEL_EXPORTER_OTLP_ENDPOINT`: the base endpoint from Grafana, including `/otlp` and without a signal path such as `/v1/traces`.
+   Do not add a trailing slash: `.../otlp/` produces `//v1/metrics` and metrics export fails.
+2. `OTEL_EXPORTER_OTLP_HEADERS`: the `Authorization` header value provided by Grafana. Keep it in Render as a secret; do not commit it.
+3. Set `OTEL_EXPORTER_OTLP_PROTOCOL` to `http/protobuf`.
+4. Set `METRICS_OTLP_ENABLED` to `true` for metrics, `OTEL_TRACES_EXPORTER` to `otlp` for traces, and `OTEL_LOGS_EXPORTER` to `otlp`
+   for logs. Each signal is independent.
+
+The same base endpoint serves all three signals: the metrics registry adds `/v1/metrics`, the OpenTelemetry SDK adds `/v1/traces` and
+`/v1/logs`. The service name defaults to `live-communication-service` (`OTEL_SERVICE_NAME`), `OTEL_DEPLOYMENT_ENVIRONMENT` defaults to
+`development` and Render sets it to `production`, metrics export every `METRICS_OTLP_STEP` (default `PT1M`), and traces are sampled at
+`OTEL_TRACES_SAMPLER_ARG` (default `0.1`, parent-based). Micronaut instruments HTTP server/client requests and JDBC queries; health probes
+are excluded from tracing. There is no Micronaut tracing module for Redis, so Redis shows up as Lettuce command-latency metrics (Micrometer
+is on the classpath), not as spans. Logs are JSON Lines on the console with trace/span IDs when a sampled trace is active; the OTLP copy
+is redacted first (UUIDs, URLs, and tokens masked, throwables reduced to a class name), and chat content, room titles, and display names
+are never logged. Notification dispatch counters here measure the call to user-service; persistence and FCM delivery are counted there.
 
 Measured, not guessed. The database was benchmarked with `EXPLAIN (ANALYZE, BUFFERS)` on 300k rooms, 1.5k of them live (`perf/` reproduces it), and
 every hot request is counted by `PerformanceBudgetTest`: Redis **round trips** (what a request waits on over a network; commands sent together share
@@ -300,7 +322,8 @@ Not built, or not verified, and worth deciding on:
 - **Abandoned rooms stay listed.** LiveKit deletes an empty room after `emptyRoomTimeoutSeconds` (300 s), but nothing
   closes the PostgreSQL row, so a room whose host crashed stays `ACTIVE` in discovery until its host closes it. Handling
   LiveKit's `room_finished` webhook (or a janitor) would close that gap.
-- **No rate limiting, CORS or metrics/tracing** are configured. Browser clients on another origin need CORS.
+- **No rate limiting** is configured. CORS is configured by regex (`CORS_ALLOWED_ORIGINS`), and metrics/tracing/logs export is opt-in
+  (see Runtime metrics).
 - **One active room per host is not a database constraint**, so two simultaneous creates by one host can open two
   rooms (every lookup tolerates it).
 - **The room feed is best effort.** Redis pub/sub does not keep messages: if Redis cannot be reached when a room opens or closes, the room

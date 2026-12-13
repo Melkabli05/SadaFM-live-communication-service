@@ -16,6 +16,14 @@ micronaut:
         enabled: true
       jdbc:
         enabled: true
+    export:
+      otlp:
+        enabled: ${METRICS_OTLP_ENABLED:false}
+        url: ${OTEL_EXPORTER_OTLP_ENDPOINT:`http://localhost:4318`}/v1/metrics
+        step: ${METRICS_OTLP_STEP:PT1M}
+        resourceAttributes:
+          service.name: ${OTEL_SERVICE_NAME:live-communication-service}
+          deployment.environment: ${OTEL_DEPLOYMENT_ENVIRONMENT:development}
   http:
     services:
       user-service:
@@ -70,6 +78,31 @@ micronaut:
     active-room-ids:
       expire-after-write: 2s
       maximum-size: 1
+
+# OpenTelemetry traces + logs, opt-in like user-service: Micronaut defaults every
+# exporter to none. Set OTEL_TRACES_EXPORTER=otlp and/or OTEL_LOGS_EXPORTER=otlp
+# with OTEL_EXPORTER_OTLP_ENDPOINT (Grafana Cloud base, .../otlp, no trailing
+# slash), OTEL_EXPORTER_OTLP_HEADERS (auth, Render secret) and
+# OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf. The SDK appends /v1/traces and
+# /v1/logs; the Micrometer registry above appends /v1/metrics to the same base.
+# Health probes are excluded so Render's checks do not spend the sampling budget.
+otel:
+  service:
+    name: ${OTEL_SERVICE_NAME:live-communication-service}
+  resource:
+    attributes: deployment.environment=${OTEL_DEPLOYMENT_ENVIRONMENT:development}
+  traces:
+    exporter: ${OTEL_TRACES_EXPORTER:none}
+    sampler: ${OTEL_TRACES_SAMPLER:parentbased_traceidratio}
+    "sampler.arg": ${OTEL_TRACES_SAMPLER_ARG:0.1}
+  logs:
+    exporter: ${OTEL_LOGS_EXPORTER:none}
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      protocol: ${OTEL_EXPORTER_OTLP_PROTOCOL:grpc}
+  exclusions:
+    - /health.*
 
 # PostgreSQL and Redis connections are intentionally NOT configured here:
 #  - locally (./gradlew run, tests) Micronaut Test Resources starts containers for them;

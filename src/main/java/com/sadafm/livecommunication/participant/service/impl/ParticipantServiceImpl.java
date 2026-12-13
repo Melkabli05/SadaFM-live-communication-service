@@ -25,6 +25,7 @@ import com.sadafm.livecommunication.room.service.RoomEvents;
 import com.sadafm.livecommunication.room.service.RoomParticipantAttributes;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
+import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
 import com.sadafm.livecommunication.stage.repository.StageRepository;
 import com.sadafm.livecommunication.stage.service.StageService;
 import io.micronaut.core.annotation.Nullable;
@@ -60,6 +61,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final RoomParticipantAttributes participantAttributes;
     private final EngagementRepository engagement;
     private final HotSeatMicrophonePolicy microphonePolicy;
+    private final BusinessMetrics metrics;
 
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
@@ -83,6 +85,11 @@ class ParticipantServiceImpl implements ParticipantService {
         String position = join.onStage()
                 ? "ON_STAGE"
                 : (stage.isQueued(roomId, userId) ? "QUEUED" : "AUDIENCE");
+        metrics.roomJoined(switch (position) {
+            case "ON_STAGE" -> "on_stage";
+            case "QUEUED" -> "queued";
+            default -> "audience";
+        });
         Long seatJoinedAt = join.onStage() ? stage.seatJoinedAtMillis(roomId, userId).orElse(null) : null;
         var profile = join.joiningProfile();
         Map<String, String> attributes = participantAttributes.create(

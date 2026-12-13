@@ -18,6 +18,7 @@ val mapstructVersion = "1.6.3"
 dependencies {
     // Order matters: Lombok must run first, then MapStruct (with its Lombok bridge), then Micronaut's processors.
     compileOnly("org.projectlombok:lombok:$lombokVersion")
+    compileOnly("ch.qos.logback:logback-classic")
     annotationProcessor("org.projectlombok:lombok:$lombokVersion")
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
     annotationProcessor("org.mapstruct:mapstruct-processor:$mapstructVersion")
@@ -34,6 +35,14 @@ dependencies {
     implementation("io.micronaut.problem:micronaut-problem-json")
     implementation("io.micronaut:micronaut-management")   // /health for the load balancer or orchestrator
     implementation("io.micronaut.micrometer:micronaut-micrometer-core")
+    implementation("io.micronaut.micrometer:micronaut-micrometer-registry-otlp")
+    // OpenTelemetry traces (HTTP server/client + JDBC) and logs (Logback appender),
+    // exported over OTLP; versions come from the Micronaut platform BOM, as in
+    // user-service. Exporters stay off until the OTEL_* env vars opt in.
+    implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry-http")
+    implementation("io.micronaut.tracing:micronaut-tracing-opentelemetry-jdbc")
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+    implementation("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0")
     implementation("io.micronaut:micronaut-http-client")
     implementation("io.micronaut.security:micronaut-security-jwt")
     implementation("com.nimbusds:nimbus-jose-jwt") // DPoP proof verification, version from platform BOM
@@ -65,6 +74,7 @@ dependencies {
     }
 
     runtimeOnly("ch.qos.logback:logback-classic")
+    runtimeOnly("io.opentelemetry.instrumentation:opentelemetry-logback-mdc-1.0")
     runtimeOnly("org.yaml:snakeyaml")
     testImplementation("io.micronaut:micronaut-http-client")
     testImplementation("ch.qos.logback:logback-classic")   // SqlStatementCounter reads Micronaut Data's query log

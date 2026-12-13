@@ -11,6 +11,7 @@ import com.sadafm.livecommunication.room.repository.EngagementTimerQueue;
 import com.sadafm.livecommunication.room.repository.EngagementTimerQueue.ClaimedTimer;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
 import com.sadafm.livecommunication.room.service.EngagementProgressService;
+import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
 import io.micronaut.runtime.event.annotation.EventListener;
 import io.micronaut.runtime.server.event.ServerStartupEvent;
 import io.micronaut.scheduling.annotation.Scheduled;
@@ -31,6 +32,7 @@ class EngagementTimerService {
     private final VoiceRoomRepository rooms;
     private final EngagementUpdatePublisher updates;
     private final Clock clock;
+    private final BusinessMetrics metrics;
 
     @EventListener
     void recoverActiveRooms(ServerStartupEvent event) {
@@ -95,6 +97,13 @@ class EngagementTimerService {
                         ? RoomEventType.ACTIVITY_CLEARED : RoomEventType.ACTIVITY_UPDATED;
                 default -> throw new IllegalStateException("Unsupported engagement timer phase");
             };
+            // The Lua timer guard (not yet revealed / chain empty) makes each of
+            // these fire once per question / chain.
+            if (timer.phase().equals("QUIZ_REVEAL")) {
+                metrics.quizCompleted("question");
+            } else if (timer.phase().equals("QUIZ_REVIEW") && update.activity() == null) {
+                metrics.quizCompleted("chain");
+            }
             updates.publish(timer.roomId(), type, update);
             refresh(timer.roomId(), timer.hostId(), update.activity());
             return;

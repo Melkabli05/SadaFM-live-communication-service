@@ -4,6 +4,8 @@ import com.sadafm.livecommunication.notification.domain.NotificationDispatchPayl
 import com.sadafm.livecommunication.notification.domain.NotificationType;
 import com.sadafm.livecommunication.notification.integration.NotificationDispatchClient;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
+import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -21,13 +23,13 @@ class RoomNotificationServiceUnitTest {
         List<NotificationDispatchPayload> sent = new ArrayList<>();
         NotificationDispatchClient client = sent::add;
 
-        RoomNotificationServiceImpl unconfigured = new RoomNotificationServiceImpl(client, "");
+        RoomNotificationServiceImpl unconfigured = new RoomNotificationServiceImpl(client, new BusinessMetrics(new SimpleMeterRegistry()), "");
         UUID hostId = UUID.randomUUID();
         UUID roomId = UUID.randomUUID();
         unconfigured.notifyHostWentLive(hostId, roomId, "Room", "en", null);
         assertTrue(sent.isEmpty());
 
-        RoomNotificationServiceImpl configured = new RoomNotificationServiceImpl(client, "secret");
+        RoomNotificationServiceImpl configured = new RoomNotificationServiceImpl(client, new BusinessMetrics(new SimpleMeterRegistry()), "secret");
         ParticipantPreview preview = new ParticipantPreview(hostId, "Alice", "https://example.com/a.png", "en", true);
         configured.notifyHostWentLive(hostId, roomId, "English Chat", "en", preview);
         assertEquals(1, sent.size());

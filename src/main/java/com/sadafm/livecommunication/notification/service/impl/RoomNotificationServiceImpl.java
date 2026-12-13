@@ -5,6 +5,7 @@ import com.sadafm.livecommunication.notification.domain.NotificationType;
 import com.sadafm.livecommunication.notification.integration.NotificationDispatchClient;
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
+import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Nullable;
@@ -23,11 +24,14 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
 
     private final NotificationDispatchClient dispatchClient;
     private final String internalSecret;
+    private final BusinessMetrics metrics;
 
     RoomNotificationServiceImpl(
             NotificationDispatchClient dispatchClient,
+            BusinessMetrics metrics,
             @Value("${notifications.internal-secret:}") String internalSecret) {
         this.dispatchClient = dispatchClient;
+        this.metrics = metrics;
         this.internalSecret = internalSecret;
     }
 
@@ -126,12 +130,15 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
 
     private void send(NotificationDispatchPayload payload) {
         if (internalSecret == null || internalSecret.isBlank()) {
+            metrics.notificationDispatched(payload.type().name(), "skipped");
             log.debug("Skipping {} notification dispatch because notifications.internal-secret is not configured", payload.type());
             return;
         }
         try {
             dispatchClient.dispatch(payload);
+            metrics.notificationDispatched(payload.type().name(), "sent");
         } catch (RuntimeException e) {
+            metrics.notificationDispatched(payload.type().name(), "failed");
             log.warn("Failed to dispatch {} notification for actor {}", payload.type(), payload.actorId(), e);
         }
     }
