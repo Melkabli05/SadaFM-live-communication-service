@@ -51,26 +51,14 @@ services:
         value: https://SadaFM-user-service.onrender.com
       - key: NOTIFICATIONS_INTERNAL_SECRET
         sync: false
-      # Grafana Cloud OTLP intake, same stack as user-service. Keep exporters off
-      # until the stack endpoint and auth header are set in Render; sync: false so
-      # flipping these on in the dashboard is not reset by a Blueprint sync.
-      - key: OTEL_EXPORTER_OTLP_ENDPOINT
-        sync: false
-      - key: OTEL_EXPORTER_OTLP_HEADERS
-        sync: false
-      - key: METRICS_OTLP_ENABLED
-        sync: false
-      - key: METRICS_OTLP_STEP
-        value: PT1M
-      - key: OTEL_TRACES_EXPORTER
-        sync: false
-      # Log export is opt-in separately: set to "otlp" in the dashboard to ship
-      # Logback records to Grafana Cloud Loki via the same OTLP endpoint/headers.
-      - key: OTEL_LOGS_EXPORTER
-        sync: false
-      - key: OTEL_EXPORTER_OTLP_PROTOCOL
-        value: http/protobuf
+      # Grafana Cloud OTLP: shared workspace env group created in Render Dashboard
+      # (values/secrets live there, never in repo). Blueprint only links it, so a
+      # sync cannot unlink it; group contents stay dashboard-managed.
+      # Keys: OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS,
+      # METRICS_OTLP_ENABLED, METRICS_OTLP_STEP, MICRONAUT_METRICS_EXPORT_OTLP_URL,
+      # OTEL_TRACES_EXPORTER, OTEL_LOGS_EXPORTER, OTEL_EXPORTER_OTLP_PROTOCOL,
+      # OTEL_DEPLOYMENT_ENVIRONMENT. Do NOT redeclare them here: service-level
+      # envVars override group values. sync:false is invalid inside envVarGroups.
+      - fromGroup: sadafm-otel-shared
       - key: OTEL_SERVICE_NAME
         value: live-communication-service
-      - key: OTEL_DEPLOYMENT_ENVIRONMENT
-        value: production
