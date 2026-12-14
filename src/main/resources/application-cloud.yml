@@ -30,3 +30,7 @@ flyway:
 
 redis:
   uri: ${REDIS_URI}
+  metrics:
+    command-latency-recorder:
+      # Keep command counts and latency totals without the high-cardinality percentile buckets.
+      histogram: false
