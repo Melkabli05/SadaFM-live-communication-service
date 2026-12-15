@@ -1,6 +1,7 @@
 package com.sadafm.livecommunication.room.service.impl;
 
 import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.service.RoomFeed;
 import io.micronaut.configuration.lettuce.pubsub.annotation.MessageChannel;
 import io.micronaut.configuration.lettuce.pubsub.annotation.RedisPubSubClient;
 
@@ -13,6 +14,6 @@ import java.util.concurrent.CompletionStage;
 @RedisPubSubClient
 interface RoomFeedBus {
 
-    @MessageChannel(RoomFeedImpl.CHANNEL)
+    @MessageChannel(RoomFeed.CHANNEL)
     CompletionStage<Long> publish(RoomFeedEvent event);
 }

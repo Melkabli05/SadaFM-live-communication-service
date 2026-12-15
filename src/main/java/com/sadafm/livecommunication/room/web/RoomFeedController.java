@@ -78,9 +78,7 @@ class RoomFeedController {
                         List<VoiceRoomResponse> visible = open.stream()
                                 .filter(room -> !bannedRoomIds.contains(room.id()))
                                 .toList();
-                        if (filter != null) {
-                            visible.forEach(room -> matchingRoomIds.add(room.id()));
-                        }
+                        visible.forEach(room -> matchingRoomIds.add(room.id()));
                         return RoomFeedEvent.snapshot(visible);
                     })
                     .subscribeOn(blocking)
@@ -95,13 +93,10 @@ class RoomFeedController {
         if (event.roomId() != null && bannedRoomIds.contains(event.roomId())) {
             return false;
         }
-        if (filter == null) {
-            return true;
-        }
         return switch (event.type()) {
             case ROOM_OPENED, ROOM_UPDATED -> {
                 VoiceRoomResponse room = event.room();
-                if (room != null && filter.equalsIgnoreCase(room.targetLanguage())) {
+                if (room != null && (filter == null || filter.equalsIgnoreCase(room.targetLanguage()))) {
                     matchingRoomIds.add(room.id());
                     yield true;
                 }
@@ -110,8 +105,9 @@ class RoomFeedController {
                 }
                 yield false;
             }
-            case ROOM_CLOSED -> event.roomId() != null && matchingRoomIds.remove(event.roomId());
-            case ROOM_STATS -> event.roomId() != null && matchingRoomIds.contains(event.roomId());
+            case ROOM_CLOSED -> event.roomId() != null && (matchingRoomIds.remove(event.roomId()) || filter == null);
+            case ROOM_STATS -> filter == null || (event.roomId() != null && matchingRoomIds.contains(event.roomId()));
+            case ROOM_ENGAGEMENT -> event.roomId() != null && matchingRoomIds.contains(event.roomId());
             case SNAPSHOT -> true;
         };
     }

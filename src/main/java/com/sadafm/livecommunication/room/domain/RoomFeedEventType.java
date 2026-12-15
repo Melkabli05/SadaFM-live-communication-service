@@ -11,5 +11,7 @@ public enum RoomFeedEventType {
     /** A room was closed. Carries only its id. */
     ROOM_CLOSED,
     /** Who is on stage, how many are present and how many hands are up changed. Carries the numbers. */
-    ROOM_STATS
+    ROOM_STATS,
+    /** Public activity or poll availability changed. No content or results. */
+    ROOM_ENGAGEMENT
 }

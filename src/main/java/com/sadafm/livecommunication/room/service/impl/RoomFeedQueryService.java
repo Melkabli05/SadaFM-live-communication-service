@@ -4,7 +4,9 @@ import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;
 import com.sadafm.livecommunication.room.dto.RoomMapper;
+import com.sadafm.livecommunication.room.dto.response.RoomDirectoryEngagement;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.repository.LiveStatsRepository;
 import com.sadafm.livecommunication.room.repository.VoiceRoomRepository;
 import io.micronaut.cache.annotation.Cacheable;
@@ -15,6 +17,7 @@ import io.micronaut.data.model.Pageable;
 import io.micronaut.data.model.Sort;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +27,7 @@ import java.util.UUID;
 import static com.sadafm.livecommunication.shared.config.CommunicationConstants.MAX_PAGE_SIZE;
 
 @Singleton
+@Slf4j
 @RequiredArgsConstructor
 class RoomFeedQueryService {
 
@@ -33,6 +37,7 @@ class RoomFeedQueryService {
     private final VoiceRoomRepository rooms;
     private final LiveStatsRepository liveStats;
     private final RoomMapper mapper;
+    private final EngagementRepository engagement;
     private final SpeakerProfileExpander speakerExpander;
 
     @Cacheable(value = FEED_CACHE, parameters = {"targetLanguage", "size", "afterCreatedAt", "afterId", "expandSpeakers"}, atomic = true)
@@ -67,6 +72,16 @@ class RoomFeedQueryService {
                 : rooms.findByStatusAndTargetLanguage(VoiceRoomStatus.ACTIVE, targetLanguage, pageable);
         List<UUID> roomIds = page.getContent().stream().map(VoiceRoom::id).toList();
         Map<UUID, RoomLiveStats> stats = liveStats.find(roomIds);
-        return page.map(room -> mapper.toResponse(room, stats.get(room.id())));
+        var summaries = directorySummaries(roomIds);
+        return page.map(room -> mapper.toResponse(room, stats.get(room.id())).withEngagement(summaries.get(room.id())));
     }
+    private Map<UUID, RoomDirectoryEngagement> directorySummaries(List<UUID> ids) {
+        try {
+            return engagement.directorySummaries(ids);
+        } catch (RuntimeException e) {
+            log.warn("Room discovery could not fetch engagement status", e);
+            return Map.of();
+        }
+    }
+
 }

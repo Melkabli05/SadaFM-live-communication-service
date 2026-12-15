@@ -12,13 +12,20 @@ import java.util.UUID;
 
 /**
  * One message of the room feed. Which fields are set depends on the type: {@code rooms} for {@code SNAPSHOT}, {@code room} for
- * {@code ROOM_OPENED} and {@code ROOM_UPDATED}, {@code live} for {@code ROOM_STATS}, and for the last three the {@code roomId}.
+ * {@code ROOM_OPENED} and {@code ROOM_UPDATED}, {@code live} for {@code ROOM_STATS}, and {@code engagement} for {@code ROOM_ENGAGEMENT}.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Serdeable
 public record RoomFeedEvent(RoomFeedEventType type, @Nullable UUID roomId, @Nullable VoiceRoomResponse room,
                             @Nullable List<VoiceRoomResponse> rooms, @Nullable RoomLiveStats live,
-                            @Nullable List<RoomSpeakerSummary> speakerProfiles) {
+                            @Nullable List<RoomSpeakerSummary> speakerProfiles,
+                            @Nullable RoomDirectoryEngagement engagement) {
+
+    public RoomFeedEvent(RoomFeedEventType type, @Nullable UUID roomId, @Nullable VoiceRoomResponse room,
+                         @Nullable List<VoiceRoomResponse> rooms, @Nullable RoomLiveStats live,
+                         @Nullable List<RoomSpeakerSummary> speakerProfiles) {
+        this(type, roomId, room, rooms, live, speakerProfiles, null);
+    }
 
     public static RoomFeedEvent snapshot(List<VoiceRoomResponse> rooms) {
         return new RoomFeedEvent(RoomFeedEventType.SNAPSHOT, null, null, rooms, null, null);

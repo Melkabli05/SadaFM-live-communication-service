@@ -16,6 +16,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -74,6 +75,48 @@ class RoomFeedTest extends ApiTestBase {
             List<Map<String, Object>> rooms = (List<Map<String, Object>>) watch.received().get(0).get("rooms");
             assertEquals(List.of(roomId), rooms.stream().map(r -> r.get("id")).toList());
             assertEquals("Already open", rooms.get(0).get("title"));
+        } finally {
+            watch.subscription().dispose();
+        }
+    }
+
+    @Test
+    void broadcastsOnlyDirectorySafeActivityThenClearsItAndRehydratesOnReconnect() {
+        String roomId = createRoom("host", "Activity room", 3);
+        join(roomId, "host");
+        Watch watch = watch("carol");
+        try {
+            await("SNAPSHOT", 5_000, () -> !watch.of("SNAPSHOT").isEmpty());
+            postJson(roomId, "/activity", "host", Map.of(
+                    "type", "HOT_SEAT", "prompt", "Private conversation prompt"));
+
+            await("ROOM_ENGAGEMENT start", 5_000, () -> !watch.of("ROOM_ENGAGEMENT").isEmpty());
+            var started = watch.of("ROOM_ENGAGEMENT").getFirst();
+            assertEquals(roomId, started.get("roomId"));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> summary = (Map<String, Object>) started.get("engagement");
+            assertEquals(Set.of("activity", "pollOpen", "revision"), summary.keySet());
+            assertEquals("HOT_SEAT", summary.get("activity"));
+            assertEquals(false, summary.get("pollOpen"));
+
+            var reconnected = watch("carol");
+            try {
+                await("reconnected SNAPSHOT", 5_000, () -> !reconnected.of("SNAPSHOT").isEmpty());
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> rooms = (List<Map<String, Object>>) reconnected
+                        .of("SNAPSHOT").getFirst().get("rooms");
+                assertEquals(summary, rooms.stream().filter(room -> roomId.equals(room.get("id")))
+                        .findFirst().orElseThrow().get("engagement"));
+            } finally {
+                reconnected.subscription().dispose();
+            }
+
+            http.exchange(HttpRequest.DELETE(path(roomId, "/activity")).bearerAuth(token("host")));
+            await("ROOM_ENGAGEMENT clear", 5_000, () -> watch.of("ROOM_ENGAGEMENT").size() == 2);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> cleared = (Map<String, Object>) watch.of("ROOM_ENGAGEMENT").getLast().get("engagement");
+            assertEquals(Set.of("pollOpen", "revision"), cleared.keySet());
+            assertTrue(((Number) cleared.get("revision")).longValue() > ((Number) summary.get("revision")).longValue());
         } finally {
             watch.subscription().dispose();
         }

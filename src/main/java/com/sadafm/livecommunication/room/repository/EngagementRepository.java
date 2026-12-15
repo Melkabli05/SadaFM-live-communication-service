@@ -2,9 +2,12 @@ package com.sadafm.livecommunication.room.repository;
 
 import com.sadafm.livecommunication.room.domain.Engagement;
 import com.sadafm.livecommunication.room.dto.request.EngagementRequests;
+import com.sadafm.livecommunication.room.dto.response.RoomDirectoryEngagement;
+import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.WordGuessNormalizer;
 import com.sadafm.livecommunication.shared.redis.LuaScript;
 import com.sadafm.livecommunication.shared.redis.RedisRepository;
+import io.lettuce.core.RedisFuture;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.core.annotation.Nullable;
@@ -40,6 +43,7 @@ public class EngagementRepository extends RedisRepository {
     private final LuaScript mic;
     private final LuaScript snapshot;
     private final LuaScript progressAck;
+    private final LuaScript directorySummary;
 
     public EngagementRepository(StatefulRedisConnection<String, String> connection, Clock clock, ObjectMapper json,
                                 ResourceResolver resources) {
@@ -48,11 +52,12 @@ public class EngagementRepository extends RedisRepository {
         this.json = json;
         settings = LuaScript.load(resources, "lua/engagement_room_settings.lua");
         clear = LuaScript.load(resources, "lua/clear_room_engagement.lua");
-        activity = LuaScript.load(resources, "lua/engagement_guard.lua", "lua/engagement_activity_actions.lua");
-        poll = LuaScript.load(resources, "lua/engagement_guard.lua", "lua/engagement_poll_actions.lua");
-        mic = LuaScript.load(resources, "lua/stage_seat_functions.lua", "lua/engagement_guard.lua", "lua/room_mic_pass.lua");
+        activity = LuaScript.load(resources, "lua/room_directory_engagement.lua", "lua/engagement_guard.lua", "lua/engagement_activity_actions.lua");
+        poll = LuaScript.load(resources, "lua/room_directory_engagement.lua", "lua/engagement_guard.lua", "lua/engagement_poll_actions.lua");
+        mic = LuaScript.load(resources, "lua/room_directory_engagement.lua", "lua/stage_seat_functions.lua", "lua/engagement_guard.lua", "lua/room_mic_pass.lua");
         snapshot = LuaScript.load(resources, "lua/engagement_snapshot.lua");
         progressAck = LuaScript.load(resources, "lua/engagement_progress_ack.lua");
+        directorySummary = LuaScript.load(resources, "lua/room_directory_engagement.lua", "lua/room_directory_engagement_read.lua");
     }
 
     public void initialize(UUID roomId, UUID hostId, int seats) {
@@ -268,6 +273,30 @@ public class EngagementRepository extends RedisRepository {
         }
     }
 
+    /** Batched, atomic reads per room. All keys in each script stay in one Redis hash slot. */
+    public Map<UUID, RoomDirectoryEngagement> directorySummaries(List<UUID> roomIds) {
+        if (roomIds.isEmpty()) return Map.of();
+        var redis = connection.async();
+        var now = Long.toString(clock.millis());
+        var pending = new LinkedHashMap<UUID, RedisFuture<String>>();
+        for (UUID id : roomIds) {
+            pending.put(id, directorySummary.executeAsync(redis, ScriptOutputType.VALUE,
+                    new String[]{metaKey(id), activityKey(id), pollKey(id)}, now));
+        }
+        await(pending.values().toArray(RedisFuture<?>[]::new));
+
+        var summaries = new LinkedHashMap<UUID, RoomDirectoryEngagement>();
+        try {
+            for (var entry : pending.entrySet()) {
+                summaries.put(entry.getKey(),
+                        json.readValue(entry.getValue().toCompletableFuture().join(), RoomDirectoryEngagement.class));
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Redis returned an invalid directory engagement summary", e);
+        }
+        return summaries;
+    }
+
     public List<Engagement.ProgressEvent> pendingProgress(UUID roomId) {
         Map<String, String> pending = connection.sync().hgetall(progressOutboxKey(roomId));
         return pending.values().stream().map(this::readProgressEvent).toList();
@@ -303,7 +332,7 @@ public class EngagementRepository extends RedisRepository {
                                  String action, Object data) {
         long now = clock.millis();
         List<?> result = script.execute(connection.sync(), ScriptOutputType.MULTI, keys(roomId, targetId),
-                userId.toString(), Long.toString(now), Long.toString(now - 30000), action, write(data));
+                userId.toString(), Long.toString(now), Long.toString(now - 30000), action, write(data), roomId.toString(), RoomFeed.CHANNEL);
         return result.stream().map(String.class::cast).toList();
     }
 

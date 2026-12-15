@@ -1,7 +1,9 @@
 package com.sadafm.livecommunication.shared.redis;
 
+import io.lettuce.core.RedisFuture;
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;
+import io.lettuce.core.api.async.RedisAsyncCommands;
 import io.lettuce.core.api.sync.RedisCommands;
 import io.micronaut.core.io.ResourceResolver;
 
@@ -53,4 +55,10 @@ public final class LuaScript {
             return redis.eval(source, type, keys, args);
         }
     }
+    /** Queue a small script without an extra SCRIPT LOAD round trip when pipelining reads. */
+    public <T> RedisFuture<T> executeAsync(RedisAsyncCommands<String, String> redis,
+                                           ScriptOutputType type, String[] keys, String... args) {
+        return redis.eval(source, type, keys, args);
+    }
+
 }

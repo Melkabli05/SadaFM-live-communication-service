@@ -15,9 +15,17 @@ local moderator = user == host or redis.call('SISMEMBER', KEYS[3], user) == 1
 local function seated(id)
   return redis.call('ZSCORE', KEYS[4], id) ~= false
 end
+-- Other updates (votes, guesses, microphone settings) cannot change the directory chip.
+local directoryActions = {
+  start=true, clear=true, timer=true, ['quiz-finish']=true, ['story-complete']=true,
+  ['word-stop']=true, open=true, close=true
+}
 local function revision()
   local rev = redis.call('HINCRBY', KEYS[1], 'revision', 1)
   redis.call('EXPIRE', KEYS[1], ttl)
+  if directoryActions[action] and ARGV[6] and ARGV[7] then
+    publishDirectoryEngagement(KEYS[1], KEYS[5], KEYS[7], now, rev, ARGV[6], ARGV[7])
+  end
   return rev
 end
 local function optional(value)

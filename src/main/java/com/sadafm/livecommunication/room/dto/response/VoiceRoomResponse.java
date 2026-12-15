@@ -28,7 +28,8 @@ public record VoiceRoomResponse(
         long handRaiseCount,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable RoomSpeakerSummary host,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<RoomSpeakerSummary> speakerProfiles,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<RoomSpeakerSummary> participantProfiles) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<RoomSpeakerSummary> participantProfiles,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable RoomDirectoryEngagement engagement) {
 
     public VoiceRoomResponse(
             UUID id,
@@ -44,7 +45,21 @@ public record VoiceRoomResponse(
             long participantCount,
             long handRaiseCount) {
         this(id, title, topic, hostId, targetLanguage, nativeLanguage, maxStageSeats, status,
-                createdAt, speakers, participantCount, handRaiseCount, null, null, null);
+                createdAt, speakers, participantCount, handRaiseCount, null, null, null, null);
+    }
+
+    public VoiceRoomResponse(
+            UUID id, String title, String topic, UUID hostId, String targetLanguage, String nativeLanguage,
+            int maxStageSeats, VoiceRoomStatus status, Instant createdAt, List<UUID> speakers,
+            long participantCount, long handRaiseCount, @Nullable RoomSpeakerSummary host,
+            @Nullable List<RoomSpeakerSummary> speakerProfiles, @Nullable List<RoomSpeakerSummary> participantProfiles) {
+        this(id, title, topic, hostId, targetLanguage, nativeLanguage, maxStageSeats, status, createdAt,
+                speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles, null);
+    }
+
+    public VoiceRoomResponse withEngagement(@Nullable RoomDirectoryEngagement summary) {
+        return new VoiceRoomResponse(id, title, topic, hostId, targetLanguage, nativeLanguage, maxStageSeats, status,
+                createdAt, speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles, summary);
     }
 
     public VoiceRoomResponse withProfiles(@Nullable RoomSpeakerSummary host,
@@ -56,6 +71,6 @@ public record VoiceRoomResponse(
                                           @Nullable List<RoomSpeakerSummary> speakerProfiles,
                                           @Nullable List<RoomSpeakerSummary> participantProfiles) {
         return new VoiceRoomResponse(id, title, topic, hostId, targetLanguage, nativeLanguage, maxStageSeats,
-                status, createdAt, speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles);
+                status, createdAt, speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles, engagement);
     }
 }

@@ -25,13 +25,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class RoomFeedImpl implements RoomFeed {
 
-    static final String CHANNEL = "voiceroom.feed";
-
     private final RoomFeedBus bus;
     private final SpeakerProfileExpander speakerExpander;
     private final Sinks.Many<RoomFeedEvent> heard = Sinks.many().multicast().directBestEffort();
 
-    @MessageChannel(CHANNEL)
+    @MessageChannel(RoomFeed.CHANNEL)
     void receive(@MessageBody RoomFeedEvent event) {
         heard.emitNext(event, Sinks.EmitFailureHandler.busyLooping(Duration.ofMillis(100)));
     }
