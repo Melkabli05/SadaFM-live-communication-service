@@ -57,11 +57,6 @@ public record VoiceRoomResponse(
                 speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles, null);
     }
 
-    public VoiceRoomResponse withEngagement(@Nullable RoomDirectoryEngagement summary) {
-        return new VoiceRoomResponse(id, title, topic, hostId, targetLanguage, nativeLanguage, maxStageSeats, status,
-                createdAt, speakers, participantCount, handRaiseCount, host, speakerProfiles, participantProfiles, summary);
-    }
-
     public VoiceRoomResponse withProfiles(@Nullable RoomSpeakerSummary host,
                                           @Nullable List<RoomSpeakerSummary> speakerProfiles) {
         return withProfiles(host, speakerProfiles, null);

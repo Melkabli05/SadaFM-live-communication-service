@@ -73,7 +73,7 @@ class RoomFeedQueryService {
         List<UUID> roomIds = page.getContent().stream().map(VoiceRoom::id).toList();
         Map<UUID, RoomLiveStats> stats = liveStats.find(roomIds);
         var summaries = directorySummaries(roomIds);
-        return page.map(room -> mapper.toResponse(room, stats.get(room.id())).withEngagement(summaries.get(room.id())));
+        return page.map(room -> mapper.toResponse(room, stats.get(room.id()), summaries.get(room.id())));
     }
     private Map<UUID, RoomDirectoryEngagement> directorySummaries(List<UUID> ids) {
         try {
