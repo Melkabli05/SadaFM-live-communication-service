@@ -1,6 +1,6 @@
 -- Shared by the atomic mutation and the batched read. Never copy private activity or poll data.
 local function directoryEngagement(metaKey, activityKey, pollKey, now, revision)
-  local summary = {revision=revision or tonumber(redis.call('HGET', metaKey, 'revision') or '0'), pollOpen=false}
+  local summary = {revision=revision or tonumber(redis.call('HGET', metaKey, 'directoryRevision') or '0'), pollOpen=false}
   local activityJson = redis.call('GET', activityKey)
   if activityJson then
     local activity = cjson.decode(activityJson)
@@ -19,11 +19,13 @@ local function directoryEngagement(metaKey, activityKey, pollKey, now, revision)
   return summary
 end
 
-local function publishDirectoryEngagement(metaKey, activityKey, pollKey, now, revision, roomId, channel)
-  local summary = directoryEngagement(metaKey, activityKey, pollKey, now, revision)
+local function publishDirectoryEngagement(metaKey, activityKey, pollKey, now, roomId, channel)
+  local summary = directoryEngagement(metaKey, activityKey, pollKey, now, 0)
   local marker = (summary.activity or '') .. ':' .. tostring(summary.pollOpen) .. ':' .. tostring(summary.pollEndsAt or '')
   local previous = redis.call('HGET', metaKey, 'directoryStatus')
   if marker ~= previous then
+    -- An observer cannot use gaps in the directory sequence to count private actions.
+    summary.revision = redis.call('HINCRBY', metaKey, 'directoryRevision', 1)
     local sent = redis.pcall('PUBLISH', channel, cjson.encode({
       type='ROOM_ENGAGEMENT', roomId=roomId, engagement=summary,
     }))

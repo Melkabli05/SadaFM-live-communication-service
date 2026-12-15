@@ -24,7 +24,7 @@ local function revision()
   local rev = redis.call('HINCRBY', KEYS[1], 'revision', 1)
   redis.call('EXPIRE', KEYS[1], ttl)
   if directoryActions[action] and ARGV[6] and ARGV[7] then
-    publishDirectoryEngagement(KEYS[1], KEYS[5], KEYS[7], now, rev, ARGV[6], ARGV[7])
+    publishDirectoryEngagement(KEYS[1], KEYS[5], KEYS[7], now, ARGV[6], ARGV[7])
   end
   return rev
 end
