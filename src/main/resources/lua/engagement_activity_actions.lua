@@ -189,6 +189,11 @@ if action == 'story-consent' then
   return save()
 end
 if action == 'story-line' then
+  local expectedTurn = optional(data.expectedTurn)
+  if expectedTurn ~= nil and
+     (not optional(data.id) or expectedTurn ~= (activity.turn or 0)) then
+    return {'ROUND_CHANGED'}
+  end
   if activity.type ~= 'FINISH_SENTENCE' or activity.status == 'COMPLETED' or not seated(user) then
     return {'ROUND_CHANGED'}
   end
@@ -366,6 +371,11 @@ if action == 'word-next' then
   return save()
 end
 if action == 'next' then
+  local expectedTurn = optional(data.expectedTurn)
+  if expectedTurn ~= nil and
+     (not optional(data.id) or expectedTurn ~= (activity.turn or 0)) then
+    return {'ROUND_CHANGED'}
+  end
   if activity.type ~= 'FINISH_SENTENCE' and activity.type ~= 'HOT_SEAT' then return {'ROUND_CHANGED'} end
   if activity.status == 'COMPLETED' then return {'ROUND_CHANGED'} end
   local speaker = optional(data.speakerUserId)
@@ -452,7 +462,9 @@ elseif activity.type == 'TWO_TRUTHS' then
 end
 activity.revealed = true
 if activity.type == 'QUIZ_ROUND' then
-  activity.quizReviewEndsAt = now + 2000
+  local explanation = activity.explanation
+  local hasExplanation = type(explanation) == 'string' and string.find(explanation, '%S') ~= nil
+  activity.quizReviewEndsAt = now + (hasExplanation and 10000 or 5000)
 end
 if guessable then
   local optionCount = activity.options and #activity.options or #activity.statements
@@ -560,6 +572,6 @@ if guessable then
       })
     end
   end
-  activity.outcomes = outcomes
+  activity.outcomes = #outcomes > 0 and outcomes or nil
 end
 return save()

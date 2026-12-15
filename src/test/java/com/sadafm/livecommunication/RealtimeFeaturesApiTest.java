@@ -293,6 +293,76 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
 
     @Test
     @SuppressWarnings("unchecked")
+    void repeatedAdvanceIsRejectedForTheObservedSpeakingTurn() {
+        for (String mode : List.of("HOT_SEAT", "FINISH_SENTENCE")) {
+            String host = "host-" + mode;
+            String roomId = createRoom(host, "Speaking turn " + mode, 4);
+            join(roomId, host);
+            redis.sync().zadd(RedisRepository.roomKey(uuid(roomId), "presence"),
+                    System.currentTimeMillis(), id(host).toString());
+
+            var started = postEngagement(roomId, "/activity", host, Map.of(
+                    "type", mode,
+                    mode.equals("HOT_SEAT") ? "prompt" : "stem", "What happened next?",
+                    "speakerUserId", id(host).toString()));
+            var startedActivity = (Map<String, Object>) started.get("activity");
+            String activityId = (String) startedActivity.get("id");
+            int observedTurn = ((Number) startedActivity.get("turn")).intValue();
+            var command = Map.of("id", activityId,
+                    "expectedTurn", observedTurn, "speakerUserId", id(host).toString());
+
+            var advanced = postEngagement(roomId, "/activity/next-turn", host, command);
+            var active = (Map<String, Object>) advanced.get("activity");
+            assertEquals(observedTurn + 1, ((Number) active.get("turn")).intValue());
+            assertProblem(HttpStatus.CONFLICT, "activity-not-found",
+                    () -> postJson(roomId, "/activity/next-turn", host, command));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void timedPollClosesAlongsideQuizWithoutAnotherClientRequest() {
+        String roomId = createRoom("host", "Timed activities", 4);
+        join(roomId, "host");
+        join(roomId, "listener");
+        // The fake media gateway doesn't send LiveKit participant presence events.
+        String presence = RedisRepository.roomKey(uuid(roomId), "presence");
+        redis.sync().zadd(presence, System.currentTimeMillis(), id("host").toString());
+        redis.sync().zadd(presence, System.currentTimeMillis(), id("listener").toString());
+        postJson(roomId, "/activity", "host", Map.of(
+                "type", "QUIZ_ROUND", "prompt", "Choose one.", "options", List.of("One", "Two"),
+                "answerIndex", 0, "explanation", "Read the explanation together.", "durationSeconds", 15));
+        var poll = postEngagement(roomId, "/activity/poll", "host", Map.of(
+                "question", "Which topic next?", "optionA", "Food", "optionB", "Travel",
+                "anonymous", true, "hideResultsUntilClose", true, "durationSeconds", 15));
+        var open = (Map<String, Object>) poll.get("poll");
+        var vote = postEngagement(roomId, "/activity/poll/vote", "listener",
+                Map.of("id", open.get("id"), "choice", "B"));
+        var hidden = (Map<String, Object>) vote.get("poll");
+        assertEquals(true, hidden.get("resultsHidden"));
+        assertEquals(0, ((Number) hidden.get("countB")).intValue());
+        assertFalse(hidden.containsKey("votersB"));
+
+        var room = uuid(roomId);
+        await("both activity deadline broadcasts", 24_000, () ->
+                gateway.events.stream().anyMatch(e -> e.roomId().equals(room) && e.type() == RoomEventType.POLL_CLOSED)
+                && gateway.events.stream().anyMatch(e -> e.roomId().equals(room) && e.type() == RoomEventType.ACTIVITY_REVEALED));
+        var closed = gateway.events.stream().filter(e -> e.roomId().equals(room)
+                && e.type() == RoomEventType.POLL_CLOSED).findFirst().orElseThrow().engagement().poll();
+        assertEquals("CLOSED", closed.status());
+        assertEquals(1, closed.countB());
+        assertTrue(closed.votersB() == null || closed.votersB().isEmpty());
+        var reveal = gateway.events.stream().filter(e -> e.roomId().equals(room)
+                && e.type() == RoomEventType.ACTIVITY_REVEALED).findFirst().orElseThrow().engagement();
+        assertEquals(10_000L, reveal.activity().quizReviewEndsAt() - reveal.serverNow());
+    }
+
+    private Map<String, Object> postEngagement(String roomId, String suffix, String user, Object body) {
+        return http.retrieve(HttpRequest.POST(path(roomId, suffix), body).bearerAuth(token(user)), MAP);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void hotSeatPointsRequireTheCurrentSpeakerToFinishTheirOwnTurn() {
         String roomId = createRoom("host", "Fair Hot Seat", 4);
         join(roomId, "host");

@@ -14,7 +14,7 @@ public interface EngagementService {
     Engagement.Update nextTurn(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.Round request);
     Engagement.Update advanceWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
     Engagement.Update stopWordChain(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.QuizChainAction request);
-    Engagement.Update recordStoryLine(@NonNull UUID roomId, @NonNull UUID userId, @NonNull String text);
+    Engagement.Update recordStoryLine(@NonNull UUID roomId, @NonNull UUID userId, @NonNull EngagementRequests.StoryLine request);
     Engagement.Update completeStory(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId);
     Engagement.Update recordStoryConsent(@NonNull UUID roomId, @NonNull UUID userId, @NonNull UUID activityId,
                                          @NonNull Engagement.StoryConsent consent);

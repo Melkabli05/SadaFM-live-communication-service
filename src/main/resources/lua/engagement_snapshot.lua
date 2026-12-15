@@ -25,10 +25,11 @@ local function publicActivity(value)
       lineCount=lineCount, targetBeats=targetBeats,
       progressPercent=math.min(100, math.floor(lineCount * 100 / targetBeats + 0.5)),
       goalReached=lineCount >= targetBeats, contributorCount=#contributors,
-      totalPoints=value.storyTotalPoints or 0, contributors=contributors
+      totalPoints=value.storyTotalPoints or 0, contributors=#contributors > 0 and contributors or nil
     }
     value.storyLineSubmitted = value.storyLineTurn == (value.turn or 0)
     value.storyContributors = nil
+    if value.storyLines and #value.storyLines == 0 then value.storyLines = nil end
     value.storyConsents = value.storyConsents or {}
     if value.status == 'COMPLETED' and KEYS[7] then
       local lines = {}
@@ -176,5 +177,5 @@ return cjson.encode({
   myGuess=tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or ''),
   myPollVote=redis.call('HGET', KEYS[4], 'v:' .. ARGV[1]) or nil,
   microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1',
-  gamification={players=players, leaderboard=leaderboard}
+  gamification={players=#players > 0 and players or nil, leaderboard=#leaderboard > 0 and leaderboard or nil}
 })

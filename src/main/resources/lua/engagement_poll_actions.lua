@@ -57,15 +57,17 @@ else
   if not meta then return {'ROUND_CHANGED'} end
   poll = cjson.decode(meta)
   if optional(data.id) and data.id ~= poll.id then return {'ROUND_CHANGED'} end
-  -- Server deadline: an open poll past endsAt closes lazily on the next
-  -- vote/close/snapshot. There is no timer broadcast (the engagement timer
-  -- queue holds one plan per room and the quiz owns it), so clients also
-  -- count down to endsAt locally.
+  -- Scheduled close must not touch a replacement poll or a changed deadline.
+  if action == 'timer' then
+    if not poll.endsAt or poll.endsAt ~= optional(data.deadline) then return {'ROUND_CHANGED'} end
+    if now < poll.endsAt then return {'NOT_DUE'} end
+  end
+  -- Snapshots and votes retain the deadline fallback if a timer is delayed.
   if poll.status == 'OPEN' and poll.endsAt and now >= poll.endsAt then
     poll.status = 'CLOSED'
     redis.call('HSET', pollKey, 'meta', cjson.encode(poll))
   end
-  if action == 'close' then
+  if action == 'close' or action == 'timer' then
     -- Idempotent: closing an already-closed (or deadline-closed) poll
     -- returns the final results instead of ROUND_CHANGED, so the moderator
     -- autopilot racing the deadline does not surface an error.

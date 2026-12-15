@@ -125,10 +125,11 @@ public class EngagementRepository extends RedisRepository {
         return data("categoryLabel", chain.categoryLabel(), "items", items);
     }
 
-    public ActionResult<Engagement.Update> recordStoryLine(UUID roomId, UUID userId, String text, String author) {
+    public ActionResult<Engagement.Update> recordStoryLine(UUID roomId, UUID userId, String text, String author,
+                                                           UUID activityId, Integer expectedTurn) {
         return runJson(activity, roomId, userId, userId, "story-line", data(
                 "lineId", UUID.randomUUID().toString(), "text", text,
-                "author", author), Engagement.Update.class);
+                "author", author, "id", string(activityId), "expectedTurn", expectedTurn), Engagement.Update.class);
     }
 
     /** Host-only in Lua (HOST_ONLY); flips FINISH_SENTENCE status to COMPLETED. */
@@ -144,10 +145,11 @@ public class EngagementRepository extends RedisRepository {
                 data("id", activityId.toString(), "consent", consent.name()), Engagement.Update.class);
     }
 
-    public ActionResult<Engagement.Update> recordWordGuess(UUID roomId, UUID userId, String guess, String author) {
+    public ActionResult<Engagement.Update> recordWordGuess(UUID roomId, UUID userId, String guess, String author,
+                                                           UUID activityId) {
         return runJson(activity, roomId, userId, userId, "word-guess", data(
                 "guessId", UUID.randomUUID().toString(), "guessText", guess,
-                "normalizedGuess", WordGuessNormalizer.normalize(guess), "author", author), Engagement.Update.class);
+                "normalizedGuess", WordGuessNormalizer.normalize(guess), "author", author, "id", string(activityId)), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> revealWordHint(UUID roomId, UUID userId, UUID activityId) {
@@ -166,9 +168,15 @@ public class EngagementRepository extends RedisRepository {
     }
 
     public ActionResult<Engagement.Update> activity(UUID roomId, UUID userId, String action, UUID id, UUID speakerUserId) {
+        return activity(roomId, userId, action, id, speakerUserId, null);
+    }
+
+    public ActionResult<Engagement.Update> activity(UUID roomId, UUID userId, String action, UUID id,
+                                                    UUID speakerUserId, Integer expectedTurn) {
         var data = new LinkedHashMap<String,Object>();
         data.put("id", string(id));
         data.put("speakerUserId", string(speakerUserId));
+        if (expectedTurn != null) data.put("expectedTurn", expectedTurn);
         return runJson(activity, roomId, userId, userId, action, data, Engagement.Update.class);
     }
 
@@ -196,6 +204,11 @@ public class EngagementRepository extends RedisRepository {
         return runJson(poll, roomId, userId, userId, "open", data("id", UUID.randomUUID().toString(), "question", question,
                 "optionA", optionA, "optionB", optionB, "anonymous", anonymous,
                 "hideResultsUntilClose", hideResultsUntilClose, "endsAt", endsAt), Engagement.Update.class);
+    }
+
+    public ActionResult<Engagement.Update> closeDuePoll(UUID roomId, UUID hostId, UUID pollId, long deadline) {
+        return runJson(poll, roomId, hostId, hostId, "timer",
+                data("id", pollId.toString(), "deadline", deadline, "system", true), Engagement.Update.class);
     }
 
     public ActionResult<Engagement.Update> vote(UUID roomId, UUID userId, UUID id, Engagement.Choice choice) {

@@ -60,7 +60,11 @@ public final class Engagement {
 
     @Serdeable
     public record StorySummary(int lineCount, int targetBeats, int progressPercent, boolean goalReached,
-                              int contributorCount, int totalPoints, List<StoryContributor> contributors) {}
+                              int contributorCount, int totalPoints, @Nullable List<StoryContributor> contributors) {
+        public StorySummary {
+            contributors = contributors == null ? List.of() : contributors;
+        }
+    }
 
     @Serdeable
     public record StoryContributor(UUID userId, int lineCount, int twistCount, int points) {}
@@ -88,7 +92,13 @@ public final class Engagement {
     public record LeaderboardEntry(UUID userId, int rank, int points) {}
 
     @Serdeable
-    public record Gamification(List<PlayerStats> players, List<LeaderboardEntry> leaderboard) {
+    public record Gamification(@Nullable List<PlayerStats> players, @Nullable List<LeaderboardEntry> leaderboard) {
+        public Gamification {
+            // Redis cjson renders an empty Lua table as an object, so the scripts omit empty lists.
+            players = players == null ? List.of() : players;
+            leaderboard = leaderboard == null ? List.of() : leaderboard;
+        }
+
         public Gamification(List<PlayerStats> players) {
             this(players, List.of());
         }

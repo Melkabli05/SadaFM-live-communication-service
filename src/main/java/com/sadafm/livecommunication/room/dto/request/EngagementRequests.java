@@ -66,14 +66,20 @@ public final class EngagementRequests {
     @Serdeable public record SourceReference(@NotNull ContentProvider provider,
             @Nullable @Size(max=120) String reference, @Nullable @Size(max=80) String contributor,
             @Nullable @Size(max=40) String license, @Nullable @Pattern(regexp="[a-z]{2,3}") String language) {}
-    @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId) {}
+    @Serdeable public record Round(@Nullable UUID id, @Nullable UUID speakerUserId,
+                                     @Nullable @PositiveOrZero Integer expectedTurn) {
+        public Round(UUID id, UUID speakerUserId) {
+            this(id, speakerUserId, null);
+        }
+    }
     @Serdeable public record QuizChainAction(@NotNull UUID id) {}
-    @Serdeable public record StoryLine(@NotBlank @Size(max=300) String text) {}
+    @Serdeable public record StoryLine(@NotBlank @Size(max=300) String text, @Nullable UUID id,
+                                          @Nullable @Min(0) Integer expectedTurn) {}
     @Serdeable public record CompleteStory(@NotNull UUID id) {}
     @Serdeable public record StoryConsentRequest(@NotNull UUID id, @NotNull StoryConsent consent) {}
     @Serdeable public record Statements(@NotNull UUID id, @NotNull @Size(min=3,max=3) List<@NotBlank @Size(max=140) String> statements,
             @NotNull @Min(0) @Max(2) Integer oddIndex, @Nullable @Size(max=240) String oddExplanation) {}
-    @Serdeable public record WordGuess(@NotBlank @Size(max=120) String guess) {}
+    @Serdeable public record WordGuess(@NotBlank @Size(max=120) String guess, @Nullable UUID id) {}
     @Serdeable public record Guess(@Nullable UUID id, @NotNull @Min(0) @Max(3) Integer choice) {}
     @Serdeable public record OpenPoll(@NotBlank @Size(max=140) String question,
             @NotBlank @Size(max=60) String optionA, @NotBlank @Size(max=60) String optionB,

@@ -116,7 +116,8 @@ class EngagementServiceImpl implements EngagementService {
 
     @Override
     public Engagement.Update nextTurn(UUID roomId, UUID userId, EngagementRequests.Round request) {
-        Engagement.Update update = requireValue(engagement.activity(roomId, userId, "next", request.id(), request.speakerUserId()));
+        Engagement.Update update = requireValue(engagement.activity(roomId, userId, "next",
+                request.id(), request.speakerUserId(), request.expectedTurn()));
         if (update.activity() != null && update.activity().type() == Engagement.Mode.HOT_SEAT) {
             microphonePolicy.synchronize(
                     roomId, UUID.fromString(engagement.hostId(roomId)), update.activity());
@@ -142,10 +143,11 @@ class EngagementServiceImpl implements EngagementService {
     }
 
     @Override
-    public Engagement.Update recordStoryLine(UUID roomId, UUID userId, String text) {
-        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(text, 300);
+    public Engagement.Update recordStoryLine(UUID roomId, UUID userId, EngagementRequests.StoryLine request) {
+        String cleaned = TextSanitizer.cleanSingleLineWithinLimit(request.text(), 300);
         if (cleaned == null) throw ProblemType.INVALID_INPUT.because("A story line cannot be empty");
-        ActionResult<Engagement.Update> result = engagement.recordStoryLine(roomId, userId, cleaned, userId.toString());
+        ActionResult<Engagement.Update> result = engagement.recordStoryLine(
+                roomId, userId, cleaned, userId.toString(), request.id(), request.expectedTurn());
         Engagement.Update update = requireValue(result);
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
@@ -170,7 +172,8 @@ class EngagementServiceImpl implements EngagementService {
     public Engagement.Update recordWordGuess(UUID roomId, UUID userId, EngagementRequests.WordGuess request) {
         String cleaned = TextSanitizer.cleanSingleLineWithinLimit(request.guess(), 120);
         if (cleaned == null) throw ProblemType.INVALID_INPUT.because("A word guess cannot be empty");
-        Engagement.Update update = requireValue(engagement.recordWordGuess(roomId, userId, cleaned, userId.toString()));
+        Engagement.Update update = requireValue(engagement.recordWordGuess(
+                roomId, userId, cleaned, userId.toString(), request.id()));
         announce(roomId, RoomEventType.ACTIVITY_UPDATED, update);
         return update;
     }
@@ -224,6 +227,7 @@ class EngagementServiceImpl implements EngagementService {
                 : clock.millis() + request.durationSeconds() * 1000L;
         Engagement.Update update = requireValue(engagement.openPoll(roomId, userId, question, optionA, optionB,
                 anonymous, hideResultsUntilClose, endsAt));
+        timers.schedulePoll(roomId, update.poll());
         announce(roomId, RoomEventType.POLL_OPENED, update);
         return update;
     }

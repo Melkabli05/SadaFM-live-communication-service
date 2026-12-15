@@ -109,7 +109,7 @@ local function roomGamification()
   assignRanks('wordPoints', 'wordChallengesPlayed', 'wordRank')
   assignRanks('truthsPoints', 'truthsRoundsPlayed', 'truthsRank')
   assignRanks('storyPoints', 'storyLinesCount', 'storyRank')
-  return {players=players, leaderboard=leaderboard}
+  return {players=#players > 0 and players or nil, leaderboard=#leaderboard > 0 and leaderboard or nil}
 end
 
 local function pendingProgressEvents()
@@ -148,7 +148,7 @@ local function storySummary(activity)
     lineCount=lineCount, targetBeats=targetBeats,
     progressPercent=math.min(100, math.floor(lineCount * 100 / targetBeats + 0.5)),
     goalReached=lineCount >= targetBeats, contributorCount=#contributors,
-    totalPoints=activity.storyTotalPoints or 0, contributors=contributors
+    totalPoints=activity.storyTotalPoints or 0, contributors=#contributors > 0 and contributors or nil
   }
 end
 
@@ -161,6 +161,7 @@ local function publicActivity(activity)
     visible.storySummary = storySummary(visible)
     visible.storyLineSubmitted = visible.storyLineTurn == (visible.turn or 0)
     visible.storyContributors = nil
+    if visible.storyLines and #visible.storyLines == 0 then visible.storyLines = nil end
     visible.storyConsents = visible.storyConsents or {}
     if visible.status == 'COMPLETED' and KEYS[19] then
       -- Inline the full story only at completion: during play the 12-line

@@ -38,7 +38,9 @@ class EngagementTimerService {
     void recoverActiveRooms(ServerStartupEvent event) {
         for (VoiceRoom room : rooms.findByStatus(VoiceRoomStatus.ACTIVE)) {
             try {
-                refresh(room.id(), room.hostId(), engagement.snapshot(room.id(), room.hostId()).activity());
+                Engagement.Snapshot snapshot = engagement.snapshot(room.id(), room.hostId());
+                refresh(room.id(), room.hostId(), snapshot.activity());
+                schedulePoll(room.id(), room.hostId(), snapshot.poll());
             } catch (RuntimeException e) {
                 log.warn("Could not restore engagement timer for room {}", room.id(), e);
             }
@@ -52,6 +54,23 @@ class EngagementTimerService {
             return;
         }
         refresh(roomId, UUID.fromString(hostId), activity);
+    }
+
+    void schedulePoll(UUID roomId, Engagement.Poll poll) {
+        if (poll == null || poll.endsAt() == null) return;
+        try {
+            String hostId = engagement.hostId(roomId);
+            if (hostId != null) schedulePoll(roomId, UUID.fromString(hostId), poll);
+        } catch (RuntimeException e) {
+            log.warn("Could not schedule poll deadline for room {}", roomId, e);
+        }
+    }
+
+    private void schedulePoll(UUID roomId, UUID hostId, Engagement.Poll poll) {
+        if (poll != null && poll.endsAt() != null && "OPEN".equals(poll.status())) {
+            // Different polls have different identities, so a delayed schedule cannot replace the current one.
+            timers.schedulePoll(roomId, poll.id(), poll.endsAt(), hostId);
+        }
     }
 
     void cancel(UUID roomId) {
@@ -76,13 +95,25 @@ class EngagementTimerService {
             ClaimedTimer timer = timers.claim(clock.millis());
             if (timer == null) return;
             try {
-                advance(timer);
+                if (timer.poll()) closeDuePoll(timer);
+                else advance(timer);
                 timers.acknowledge(timer, true);
             } catch (RuntimeException e) {
                 timers.acknowledge(timer, false);
                 log.warn("Could not advance engagement timer for room {}", timer.roomId(), e);
                 return;
             }
+        }
+    }
+
+    private void closeDuePoll(ClaimedTimer timer) {
+        ActionResult<Engagement.Update> result = engagement.closeDuePoll(timer.roomId(), timer.hostId(),
+                timer.activityId(), timer.deadline());
+        if (result.outcome() == Outcome.OK) {
+            updates.publish(timer.roomId(), RoomEventType.POLL_CLOSED, result.value());
+        } else if (result.outcome() != Outcome.ROUND_CHANGED && result.outcome() != Outcome.ROOM_CLOSED
+                && result.outcome() != Outcome.FORBIDDEN) {
+            throw new IllegalStateException("Poll timer failed with " + result.outcome());
         }
     }
 
