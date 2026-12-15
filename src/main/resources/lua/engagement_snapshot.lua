@@ -171,11 +171,17 @@ assignRanks('quizPoints', 'quizRoundsPlayed', 'quizRank')
 assignRanks('wordPoints', 'wordChallengesPlayed', 'wordRank')
 assignRanks('truthsPoints', 'truthsRoundsPlayed', 'truthsRank')
 assignRanks('storyPoints', 'storyLinesCount', 'storyRank')
+-- A keyless Lua table may serialize as [] on Redis-compatible hosts.
+-- Omit the optional object when there are no scores to read.
+local gamification = nil
+if #players > 0 then
+  gamification = {players=players, leaderboard=#leaderboard > 0 and leaderboard or nil}
+end
 return cjson.encode({
   revision=tonumber(redis.call('HGET', KEYS[1], 'revision') or 0), serverNow=tonumber(ARGV[2]),
   activity=activity and publicActivity(cjson.decode(activity)) or nil, poll=poll,
   myGuess=tonumber(redis.call('HGET', KEYS[3], ARGV[1]) or ''),
   myPollVote=redis.call('HGET', KEYS[4], 'v:' .. ARGV[1]) or nil,
   microMicEnabled=redis.call('HGET', KEYS[1], 'microMic') == '1',
-  gamification={players=#players > 0 and players or nil, leaderboard=#leaderboard > 0 and leaderboard or nil}
+  gamification=gamification
 })

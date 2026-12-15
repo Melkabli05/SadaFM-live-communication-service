@@ -27,6 +27,7 @@ def checks(redis):
     schedule = source('engagement_timer_schedule')
     claim = source('engagement_timer_claim')
     ack = source('engagement_timer_ack')
+    snapshot = source('engagement_snapshot')
 
     def room(name):
         keys = [f'test:{{{name}}}:{n}' for n in range(1, 21)]
@@ -40,6 +41,26 @@ def checks(redis):
         result = redis('EVAL', script, len(keys), *keys, actor, now, NOW - 1000, action,
                        json.dumps(data))
         return result[0], json.loads(result[1]) if len(result) > 1 else None
+
+    new_room = room('new-room')
+    snapshot_keys = [new_room[n] for n in (0, 4, 5, 6, 16, 17, 18)]
+    def read_snapshot():
+        return json.loads(redis('EVAL', snapshot, len(snapshot_keys), *snapshot_keys, 'host', NOW))
+
+    # A new room has no scores. An empty Lua table is not a portable JSON
+    # representation for the optional gamification object on join.
+    assert 'gamification' not in read_snapshot()
+    status, initial = change(activity, new_room, 'host', 'start',
+                             dict(id='first', type='HOT_SEAT', speakerUserId='host', prompt='Hello'))
+    assert status == 'OK' and 'gamification' not in initial
+    redis('HSET', new_room[16], 'host', json.dumps(dict(userId='host', points=0)))
+    stats = read_snapshot()['gamification']
+    assert [entry['userId'] for entry in stats['players']] == ['host']
+    assert 'leaderboard' not in stats
+    redis('HSET', new_room[16], 'host', json.dumps(dict(userId='host', points=5)))
+    stats = read_snapshot()['gamification']
+    assert stats['players'][0]['points'] == 5
+    assert stats['leaderboard'] == [dict(userId='host', rank=1, points=5)]
 
     for kind in ('HOT_SEAT', 'FINISH_SENTENCE'):
         keys = room(kind)
@@ -166,7 +187,7 @@ if __name__ == '__main__':
 
             assert redis('PING') == 'PONG'
             checks(redis)
-            print('PASS: observed-turn race, Quiz review duration, poll/quiz coexistence, and hidden results')
+            print('PASS: empty room join snapshot, scoring data, observed-turn race, Quiz review duration, poll/quiz coexistence, and hidden results')
         finally:
             server.terminate()
             server.wait(timeout=5)

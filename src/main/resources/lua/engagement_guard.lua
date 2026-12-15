@@ -109,7 +109,9 @@ local function roomGamification()
   assignRanks('wordPoints', 'wordChallengesPlayed', 'wordRank')
   assignRanks('truthsPoints', 'truthsRoundsPlayed', 'truthsRank')
   assignRanks('storyPoints', 'storyLinesCount', 'storyRank')
-  return {players=#players > 0 and players or nil, leaderboard=#leaderboard > 0 and leaderboard or nil}
+  -- Match the join snapshot: never serialize an empty gamification object.
+  if #players == 0 then return nil end
+  return {players=players, leaderboard=#leaderboard > 0 and leaderboard or nil}
 end
 
 local function pendingProgressEvents()
