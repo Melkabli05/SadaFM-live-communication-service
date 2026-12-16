@@ -69,9 +69,12 @@ dependencies {
     implementation("io.livekit:livekit-server:0.17.0")
 
     // HTTP/3 (QUIC), only active in the "quic" environment. Netty's QUIC codec needs a native library per platform.
-    runtimeOnly("io.micronaut:micronaut-http-netty-http3")
-    listOf("linux-x86_64", "linux-aarch_64", "osx-x86_64", "osx-aarch_64").forEach {
-        runtimeOnly("io.netty:netty-codec-native-quic::$it")
+    // Preserve optional HTTP/3 for the JVM/dev build; the native Render candidate uses HTTP/1.1 or HTTP/2 behind the edge.
+    if (providers.gradleProperty("includeQuic").map(String::toBoolean).orElse(true).get()) {
+        runtimeOnly("io.micronaut:micronaut-http-netty-http3")
+        listOf("linux-x86_64", "linux-aarch_64", "osx-x86_64", "osx-aarch_64").forEach {
+            runtimeOnly("io.netty:netty-codec-native-quic::$it")
+        }
     }
 
     runtimeOnly("ch.qos.logback:logback-classic")
@@ -105,13 +108,14 @@ micronaut {
     aot {
         // Please review carefully the optimizations enabled below
         // Check https://micronaut-projects.github.io/micronaut-aot/latest/guide/ for more details
-        convertYamlToJava = false
-        precomputeOperations = false
+        convertYamlToJava.set(providers.gradleProperty("nativeAotYaml").map(String::toBoolean).orElse(false))
+        precomputeOperations.set(providers.gradleProperty("nativeAotPrecompute").map(String::toBoolean).orElse(false))
+        optimizeServiceLoading.set(providers.gradleProperty("nativeAotServiceLoading").map(String::toBoolean).orElse(false))
         cacheEnvironment = false
         optimizeClassLoading = true
         deduceEnvironment = false
         optimizeNetty = true
-        replaceLogbackXml = true
+        replaceLogbackXml.set(providers.gradleProperty("nativeAotLogback").map(String::toBoolean).orElse(true))
     }
 }
 

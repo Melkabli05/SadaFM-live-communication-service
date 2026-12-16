@@ -1,16 +1,6 @@
 name: Optimized native candidate
 
 on:
-  push:
-    branches: [main, migration/optimized-native]
-    paths:
-      - 'Dockerfile.native'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - 'gradle/**'
-      - 'src/**'
-      - '.github/workflows/native-candidate.yml'
   pull_request:
     branches: [main]
     paths:
@@ -19,9 +9,20 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - 'gradle/**'
-      - 'src/**'
+      - 'src/main/resources/application-native.yml'
+      - 'src/main/resources/META-INF/native-image/**'
       - '.github/workflows/native-candidate.yml'
   workflow_dispatch:
+    inputs:
+      optimization:
+        description: GraalVM optimization level
+        type: choice
+        options: [Ob, Os, O2]
+        default: Ob
+      publish:
+        description: Publish verified release to GHCR (main only; Os or O2)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,12 +35,19 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      NATIVE_OPTIMIZATION: ${{ inputs.optimization || 'Ob' }}
     steps:
       - uses: actions/checkout@v4
       - name: Record candidate source revision
         run: git rev-parse HEAD | tee native-source-revision.txt
       - name: Build optimized native image
-        run: docker build --progress=plain -f Dockerfile.native -t sadafm-live-native:ci .
+        run: |
+          set -euo pipefail
+          docker build --progress=plain --build-arg NATIVE_OPTIMIZATION="-$NATIVE_OPTIMIZATION" -f Dockerfile.native -t sadafm-live-native:ci . 2>&1 | tee native-build.log
       - name: Verify executable and collect image metadata
         run: |
           docker image inspect sadafm-live-native:ci --format '{{json .Config.Entrypoint}} {{.Size}}' | tee native-image-info.txt
@@ -66,8 +74,8 @@ jobs:
             -e REDIS_URI=redis://native-redis:6379 -e LIVEKIT_URL=https://example.invalid -e LIVEKIT_API_KEY=ci-test -e LIVEKIT_API_SECRET=ci-only-not-a-real-key \
             -e USER_SERVICE_URL=http://127.0.0.1:9 sadafm-live-native:ci
           for attempt in $(seq 1 150); do
-            if curl --fail --silent --max-time 3 http://127.0.0.1:18080/health/liveness > /dev/null; then
-              echo "Startup to liveness (ms): $(($(date +%s%3N)-started))" | tee native-smoke.txt
+            if curl --fail --silent --max-time 5 http://127.0.0.1:18080/health > native-health.json && grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' native-health.json; then
+              echo "Startup to readiness (ms): $(($(date +%s%3N)-started))" | tee native-smoke.txt
               curl --fail --silent --max-time 15 http://127.0.0.1:18080/health | tee -a native-smoke.txt
               echo
               docker stats --no-stream native-app | tee -a native-smoke.txt
@@ -77,6 +85,19 @@ jobs:
             sleep 2
           done
           exit 1
+      - name: Publish verified native release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main' && inputs.optimization != 'Ob'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}-native"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$image:$GITHUB_SHA-$NATIVE_OPTIMIZATION"
+          docker tag sadafm-live-native:ci "$tag"
+          docker push "$tag"
+          docker inspect --format '{{json .RepoDigests}}' "$tag" | tee native-release-digest.txt
       - name: Collect native logs
         if: always()
         run: |
@@ -87,6 +108,9 @@ jobs:
         with:
           name: optimized-native-diagnostics
           path: |
+            native-build.log
+            native-health.json
+            native-release-digest.txt
             native-source-revision.txt
             native-image-info.txt
             native-smoke.txt
