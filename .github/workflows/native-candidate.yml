@@ -1,0 +1,99 @@
+name: Optimized native candidate
+
+on:
+  push:
+    branches: [main, migration/optimized-native]
+    paths:
+      - 'Dockerfile.native'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'src/**'
+      - '.github/workflows/native-candidate.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Dockerfile.native'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'src/**'
+      - '.github/workflows/native-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record candidate source revision
+        run: git rev-parse HEAD | tee native-source-revision.txt
+      - name: Build optimized native image
+        run: docker build --progress=plain -f Dockerfile.native -t sadafm-live-native:ci .
+      - name: Verify executable and collect image metadata
+        run: |
+          docker image inspect sadafm-live-native:ci --format '{{json .Config.Entrypoint}} {{.Size}}' | tee native-image-info.txt
+          docker run --rm --entrypoint /bin/sh sadafm-live-native:ci -ec 'test -x /home/app/application; if command -v java; then exit 1; fi; ldd /home/app/application' >> native-image-info.txt
+      - name: Start isolated backing services
+        run: |
+          docker network create native-ci
+          docker run -d --name native-db --network native-ci -e POSTGRES_DB=sadafm -e POSTGRES_USER=sadafm -e POSTGRES_PASSWORD=ci-only postgres:17
+          docker run -d --name native-redis --network native-ci redis:7
+          for attempt in $(seq 1 60); do
+            if docker exec native-db pg_isready -U sadafm -d sadafm && docker exec native-redis redis-cli ping | grep -q PONG; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Smoke test native startup within Render limits
+        run: |
+          started=$(date +%s%3N)
+          docker run -d --name native-app --network native-ci --memory=512m --cpus=0.15 -p 127.0.0.1:18080:8080 \
+            -e PORT=8080 -e AUTH0_DOMAIN=example.invalid -e AUTH0_AUDIENCE=https://sadafm-ci.invalid \
+            -e DATASOURCES_DEFAULT_URL=jdbc:postgresql://native-db:5432/sadafm \
+            -e DATASOURCES_DEFAULT_USERNAME=sadafm -e DATASOURCES_DEFAULT_PASSWORD=ci-only \
+            -e FLYWAY_DATASOURCES_DEFAULT_URL=jdbc:postgresql://native-db:5432/sadafm \
+            -e FLYWAY_DATASOURCES_DEFAULT_USER=sadafm -e FLYWAY_DATASOURCES_DEFAULT_PASSWORD=ci-only \
+            -e REDIS_URI=redis://native-redis:6379 -e LIVEKIT_URL=https://example.invalid -e LIVEKIT_API_KEY=ci-test -e LIVEKIT_API_SECRET=ci-only-not-a-real-key \
+            -e USER_SERVICE_URL=http://127.0.0.1:9 sadafm-live-native:ci
+          for attempt in $(seq 1 150); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:18080/health/liveness > /dev/null; then
+              echo "Startup to liveness (ms): $(($(date +%s%3N)-started))" | tee native-smoke.txt
+              curl --fail --silent --max-time 15 http://127.0.0.1:18080/health | tee -a native-smoke.txt
+              echo
+              docker stats --no-stream native-app | tee -a native-smoke.txt
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' native-app)" != true ]; then break; fi
+            sleep 2
+          done
+          exit 1
+      - name: Collect native logs
+        if: always()
+        run: |
+          docker logs native-app > native-app.log 2>&1 || true
+          docker inspect native-app --format '{{json .State}}' > native-state.json 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optimized-native-diagnostics
+          path: |
+            native-source-revision.txt
+            native-image-info.txt
+            native-smoke.txt
+            native-app.log
+            native-state.json
+      - name: Clean isolated resources
+        if: always()
+        run: |
+          docker rm -f native-app native-db native-redis || true
+          docker network rm native-ci || true
