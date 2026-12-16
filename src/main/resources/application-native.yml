@@ -1,0 +1,8 @@
+# Native-only trial configuration for the 512 MiB Render runtime.
+# Keep database connection settings and credentials in the cloud environment.
+datasources:
+  default:
+    maximum-pool-size: 4
+    minimum-idle: 1
+    connection-timeout: 3000
+    idle-timeout: 60000
