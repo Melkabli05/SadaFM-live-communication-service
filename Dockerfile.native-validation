@@ -1,0 +1,78 @@
+# syntax=docker/dockerfile:1
+# Native candidate; root Dockerfile remains the JVM rollback.
+FROM ghcr.io/graalvm/native-image-community:25-ol9 AS build
+WORKDIR /workspace
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle gradle
+COPY src src
+ARG NATIVE_OPTIMIZATION=-Os
+ARG NATIVE_COMPILER_HEAP=6g
+ARG NATIVE_BUILD_THREADS=2
+ARG NATIVE_AOT_YAML=false
+ARG NATIVE_AOT_PRECOMPUTE=false
+ARG NATIVE_AOT_SERVICE_LOADING=false
+ARG NATIVE_AOT_LOGBACK=true
+RUN --mount=type=cache,target=/root/.gradle \
+    native-image --version && \
+    NATIVE_IMAGE_OPTIONS="$NATIVE_OPTIMIZATION -J-Xmx$NATIVE_COMPILER_HEAP -J-XX:ActiveProcessorCount=$NATIVE_BUILD_THREADS --parallelism=$NATIVE_BUILD_THREADS -H:BuildOutputJSONFile=/workspace/build/native-build.json" \
+    ./gradlew --no-daemon --console=plain --build-cache --max-workers="$NATIVE_BUILD_THREADS" \
+        -Dorg.gradle.jvmargs="-Xmx512m -XX:MaxMetaspaceSize=384m -XX:ActiveProcessorCount=$NATIVE_BUILD_THREADS -Dfile.encoding=UTF-8" \
+        -PnativeAotYaml="$NATIVE_AOT_YAML" -PnativeAotPrecompute="$NATIVE_AOT_PRECOMPUTE" \
+        -PnativeAotServiceLoading="$NATIVE_AOT_SERVICE_LOADING" -PnativeAotLogback="$NATIVE_AOT_LOGBACK" -PincludeQuic=false \
+        nativeOptimizedCompile && \
+    cat /workspace/build/native-build.json
+# Packaging is separate so a packaging change can reuse the native compilation layer.
+RUN set -eux; \
+    out=build/native/nativeOptimizedCompile; \
+    mkdir -p /native; \
+    test -x "$out/live-communication-service"; \
+    cp "$out/live-communication-service" /native/application; \
+    find "$out" -maxdepth 1 -name '*.so*' -exec cp -P {} /native/ \; ; \
+    test "$(od -An -tx1 -N4 /native/application | tr -d '[:space:]')" = 7f454c46; \
+    ls -lh /native
+
+FROM ubuntu:24.04 AS runtime
+WORKDIR /home/app
+RUN DEBIAN_FRONTEND=noninteractive apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates libstdc++6 zlib1g \
+    libfontconfig1 libfreetype6 libx11-6 libxext6 libxi6 libxrender1 libxtst6 libasound2t64 && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd --system --gid 10001 app && \
+    useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+COPY --from=build --chown=10001:10001 /native/ /home/app/
+RUN set -eu; \
+    for artifact in /home/app/application /home/app/*.so*; do \
+        [ -e "$artifact" ] || continue; \
+        LD_LIBRARY_PATH=/home/app ldd "$artifact" > /tmp/native-libs; \
+        cat /tmp/native-libs; \
+        if grep -q 'not found' /tmp/native-libs; then exit 1; fi; \
+    done; \
+    rm -f /tmp/native-libs
+USER 10001:10001
+ENV LD_LIBRARY_PATH=/home/app \
+    MICRONAUT_ENVIRONMENTS=cloud,native \
+    MICRONAUT_SERVER_HOST=0.0.0.0
+EXPOSE 8080
+ENTRYPOINT ["/home/app/application"]
+CMD ["-Xmx192m"]
+
+FROM runtime AS validation
+USER root
+RUN DEBIAN_FRONTEND=noninteractive apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-16 redis-server curl && \
+    rm -rf /var/lib/apt/lists/*
+COPY --chown=10001:10001 native-validation/start.sh /home/app/start.sh
+USER 10001:10001
+ENV AUTH0_DOMAIN=example.invalid \
+    AUTH0_AUDIENCE=https://sadafm-native-validation.invalid \
+    DATASOURCES_DEFAULT_USERNAME=sadafm \
+    DATASOURCES_DEFAULT_PASSWORD=local-disposable \
+    FLYWAY_DATASOURCES_DEFAULT_USER=sadafm \
+    FLYWAY_DATASOURCES_DEFAULT_PASSWORD=local-disposable \
+    LIVEKIT_URL=https://example.invalid \
+    LIVEKIT_API_KEY=ci-test \
+    LIVEKIT_API_SECRET=ci-only-not-a-real-key \
+    USER_SERVICE_URL=http://127.0.0.1:9
+ENTRYPOINT ["/bin/sh", "/home/app/start.sh"]
+CMD []
