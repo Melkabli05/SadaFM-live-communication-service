@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MicroCacheTest extends ApiTestBase {
@@ -30,6 +31,22 @@ class MicroCacheTest extends ApiTestBase {
 
         assertEquals(List.of(), again, "the second identical request must not touch Redis (or the database)");
         assertEquals(3, otherPage.size(), "a different page size is a different cache entry");
+    }
+
+    @Test
+    void discoveryPreservesTheExpandedPageAndItsCursorOnCacheHits() {
+        createRoom("host-cache-cursor1", Map.of("title", "first", "targetLanguage", "cx", "nativeLanguage", "en"));
+        createRoom("host-cache-cursor2", Map.of("title", "second", "targetLanguage", "cx", "nativeLanguage", "en"));
+
+        var query = "?targetLanguage=cx&size=1&expand=speakers";
+        var firstPage = listRooms(query);
+        assertEquals(1, firstPage.size());
+        var first = firstPage.getFirst();
+        assertEquals(firstPage, listRooms(query));
+
+        var next = listRooms(query + "&afterCreatedAt=" + first.get("createdAt") + "&afterId=" + first.get("id"));
+        assertEquals(1, next.size());
+        assertNotEquals(first.get("id"), next.getFirst().get("id"));
     }
 
     @Test

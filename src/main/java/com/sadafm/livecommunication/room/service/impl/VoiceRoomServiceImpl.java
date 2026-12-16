@@ -65,7 +65,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     @Override
     public CursoredPage<VoiceRoomResponse> listActiveRooms(@Nullable String targetLanguage, int size, @Nullable Instant afterCreatedAt,
                                                            @Nullable UUID afterId, boolean expandSpeakers) {
-        return feedQueries.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, expandSpeakers);
+        return feedQueries.listActiveRooms(targetLanguage, size, afterCreatedAt, afterId, expandSpeakers).page();
     }
 
     @Override

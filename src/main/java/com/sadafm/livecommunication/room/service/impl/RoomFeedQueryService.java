@@ -41,7 +41,7 @@ class RoomFeedQueryService {
     private final SpeakerProfileExpander speakerExpander;
 
     @Cacheable(value = FEED_CACHE, parameters = {"targetLanguage", "size", "afterCreatedAt", "afterId", "expandSpeakers"}, atomic = true)
-    CursoredPage<VoiceRoomResponse> listActiveRooms(
+    CachedRoomPage listActiveRooms(
             @Nullable String targetLanguage,
             int size,
             @Nullable Instant afterCreatedAt,
@@ -49,9 +49,14 @@ class RoomFeedQueryService {
             boolean expandSpeakers) {
         CursoredPage<VoiceRoomResponse> page = loadFeed(targetLanguage, size, afterCreatedAt, afterId);
         if (!expandSpeakers || page.isEmpty()) {
-            return page;
+            return new CachedRoomPage(page);
         }
-        return CursoredPage.of(speakerExpander.expandAll(page.getContent()), page.getPageable(), page.getCursors(), null);
+        return new CachedRoomPage(CursoredPage.of(
+                speakerExpander.expandAll(page.getContent()), page.getPageable(), page.getCursors(), null));
+    }
+
+    // Cache the page as an ordinary value, not as an Iterable that Micronaut tries to convert.
+    record CachedRoomPage(CursoredPage<VoiceRoomResponse> page) {
     }
 
     List<VoiceRoomResponse> openRooms(@Nullable String targetLanguage) {
