@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.service;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
+import com.sadafm.livecommunication.room.event.RoomAccessChanged;
 import org.reactivestreams.Publisher;
 
 import java.util.UUID;
@@ -13,9 +14,15 @@ import java.util.UUID;
  */
 public interface RoomFeed {
     String CHANNEL = "voiceroom.feed";
+    String ACCESS_CHANNEL = "voiceroom.feed.access";
 
     /** What happens from the moment of subscribing, on any instance. */
     Publisher<RoomFeedEvent> changes();
+
+    /** Viewer-specific changes. These must not be passed through to the public SSE feed. */
+    Publisher<RoomAccessChanged> accessChanges();
+
+    void accessChanged(UUID roomId, UUID viewerId);
 
     void opened(VoiceRoomResponse room);
 

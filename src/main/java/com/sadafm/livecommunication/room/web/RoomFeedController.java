@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Controller("/api/v1/voice-rooms/feed")
 @Secured(SecurityRule.IS_AUTHENTICATED)
@@ -51,6 +52,9 @@ class RoomFeedController {
     private static final int MAX_AVAILABILITY_QUERY_LENGTH = MAX_AVAILABILITY_ROOMS * 37;
     /** Proxies close a stream that stays silent; a ping now and then keeps it open. */
     private static final Duration PING_EVERY = Duration.ofSeconds(20);
+    // Keep silent invite streams below the client's 45s idle timeout. Jitter spreads idle reads.
+    private static final long AVAILABILITY_RECHECK_MIN_SECONDS = 30;
+    private static final long AVAILABILITY_RECHECK_MAX_SECONDS = 36;
 
     private final RoomFeed feed;
     private final VoiceRoomService rooms;
@@ -103,8 +107,8 @@ class RoomFeedController {
 
     /**
      * The same authenticated feed, but exact-ID snapshots instead of full directory objects.
-     * Refresh on relevant lifecycle events and on the existing heartbeat cadence: pub/sub is
-     * best effort and a viewer's ban can change independently of room lifecycle.
+     * Refresh on relevant lifecycle events and this viewer's access changes. Reconcile periodically
+     * because Redis pub/sub is best effort.
      * Each snapshot uses one indexed DB read and at most one pipelined Redis visibility read.
      */
     private Flux<Event<?>> watchAvailability(UUID userId, List<UUID> roomIds) {
@@ -114,9 +118,14 @@ class RoomFeedController {
                         && (event.type() == RoomFeedEventType.ROOM_CLOSED || event.type() == RoomFeedEventType.ROOM_OPENED
                             || event.type() == RoomFeedEventType.ROOM_UPDATED))
                 .map(event -> 0L);
-        // Subscribe to changes before the initial snapshot. Serialize reads and retain only the latest
-        // pending trigger so a burst never queues an unbounded number of database queries.
-        return Flux.merge(roomChanges, Flux.interval(PING_EVERY), Mono.just(0L))
+        Flux<Long> accessChanges = Flux.from(feed.accessChanges())
+                .filter(event -> userId.equals(event.viewerId()) && watched.contains(event.roomId()))
+                .map(event -> 0L);
+        Duration recheck = Duration.ofSeconds(ThreadLocalRandom.current().nextLong(
+                AVAILABILITY_RECHECK_MIN_SECONDS, AVAILABILITY_RECHECK_MAX_SECONDS + 1));
+        // Subscribe to both invalidation sources before reading the first authoritative snapshot.
+        // Serialize reads and keep only the latest pending trigger.
+        return Flux.merge(roomChanges, accessChanges, Flux.interval(recheck), Mono.just(0L))
                 .onBackpressureLatest()
                 .concatMap(ignored -> Mono.fromCallable(() -> {
                     List<UUID> open = rooms.activeRoomIds(roomIds);

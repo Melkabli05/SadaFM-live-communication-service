@@ -22,6 +22,7 @@ import com.sadafm.livecommunication.room.repository.EngagementRepository;
 import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
+import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.RoomParticipantAttributes;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
 import com.sadafm.livecommunication.shared.config.ProblemType;
@@ -58,6 +59,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final ParticipantMapper participantMapper;
     private final RoomAccessValidator access;
     private final RoomEvents events;
+    private final RoomFeed roomFeed;
     private final RoomParticipantAttributes participantAttributes;
     private final EngagementRepository engagement;
     private final HotSeatMicrophonePolicy microphonePolicy;
@@ -181,6 +183,8 @@ class ParticipantServiceImpl implements ParticipantService {
         access.requireCanKick(room, hostId, targetUserId);
         access.requireInRoom(roomId, targetUserId);
         presence.ban(roomId, targetUserId);
+        // The ban is already in Redis. Invalidate immediately, even if media cleanup is slow.
+        roomFeed.accessChanged(roomId, targetUserId);
         gateway.removeParticipant(roomId, targetUserId);
         leaveRoom(roomId, targetUserId);
         log.info("Host {} kicked participant {} from room {}", hostId, targetUserId, roomId);

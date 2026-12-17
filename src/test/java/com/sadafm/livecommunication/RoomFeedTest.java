@@ -1,5 +1,6 @@
 package com.sadafm.livecommunication;
 
+import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.support.ApiTestBase;
 import com.sadafm.livecommunication.support.FakeAuth0;
 import io.lettuce.core.api.StatefulRedisConnection;
@@ -36,6 +37,9 @@ class RoomFeedTest extends ApiTestBase {
 
     @Inject
     StatefulRedisConnection<String, String> redis;
+
+    @Inject
+    PresenceRepository presence;
 
     /** Opens the feed as this user; what arrives is collected in the returned watch. Dispose to disconnect. */
     private Watch watch(String userName) {
@@ -266,6 +270,36 @@ class RoomFeedTest extends ApiTestBase {
             assertEquals(List.of(banned), reconnected.of("ROOM_AVAILABILITY").getFirst().get("availableRoomIds"));
         } finally {
             reconnected.subscription().dispose();
+        }
+    }
+
+    @Test
+    void kickRefreshesOnlyTheAffectedViewersInvitationBeforeIdleReconciliation() {
+        String roomId = createRoom("host", "Live invitation", 3);
+        String uri = "/api/v1/voice-rooms/feed?availabilityRoomIds=" + roomId;
+        Watch victim = watch("carol", uri);
+        Watch other = watch("bob", uri);
+        Watch directory = watch("bob");
+        try {
+            await("both invite snapshots", 5_000, () ->
+                    !victim.of("ROOM_AVAILABILITY").isEmpty() && !other.of("ROOM_AVAILABILITY").isEmpty());
+            await("directory snapshot", 5_000, () -> !directory.of("SNAPSHOT").isEmpty());
+            assertEquals(List.of(roomId), victim.of("ROOM_AVAILABILITY").getFirst().get("availableRoomIds"));
+            assertEquals(List.of(roomId), other.of("ROOM_AVAILABILITY").getFirst().get("availableRoomIds"));
+
+            join(roomId, "carol");
+            // The fake media gateway never sends the LiveKit connection webhook.
+            presence.connected(uuid(roomId), id("carol"));
+            http.exchange(HttpRequest.DELETE(path(roomId, "/participants/" + id("carol")))
+                    .bearerAuth(token("host")));
+            await("targeted access invalidation", 5_000, () -> victim.of("ROOM_AVAILABILITY").stream()
+                    .anyMatch(snapshot -> List.of().equals(snapshot.get("availableRoomIds"))));
+            assertEquals(1, other.of("ROOM_AVAILABILITY").size());
+            assertTrue(directory.received().stream().noneMatch(message -> message.containsKey("viewerId")));
+        } finally {
+            victim.subscription().dispose();
+            other.subscription().dispose();
+            directory.subscription().dispose();
         }
     }
 

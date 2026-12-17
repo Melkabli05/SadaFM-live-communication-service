@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.service.impl;
 import com.sadafm.livecommunication.room.domain.RoomLiveStats;
 import com.sadafm.livecommunication.room.domain.RoomSpeakerSummary;
 import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.event.RoomAccessChanged;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import io.micronaut.messaging.annotation.MessageBody;
@@ -28,6 +29,7 @@ class RoomFeedImpl implements RoomFeed {
     private final RoomFeedBus bus;
     private final SpeakerProfileExpander speakerExpander;
     private final Sinks.Many<RoomFeedEvent> heard = Sinks.many().multicast().directBestEffort();
+    private final Sinks.Many<RoomAccessChanged> access = Sinks.many().multicast().directBestEffort();
 
     @MessageChannel(RoomFeed.CHANNEL)
     void receive(@MessageBody RoomFeedEvent event) {
@@ -37,6 +39,29 @@ class RoomFeedImpl implements RoomFeed {
     @Override
     public Publisher<RoomFeedEvent> changes() {
         return heard.asFlux();
+    }
+
+    @MessageChannel(RoomFeed.ACCESS_CHANNEL)
+    void receiveAccessChange(@MessageBody RoomAccessChanged event) {
+        access.emitNext(event, Sinks.EmitFailureHandler.busyLooping(Duration.ofMillis(100)));
+    }
+
+    @Override
+    public Publisher<RoomAccessChanged> accessChanges() {
+        return access.asFlux();
+    }
+
+    @Override
+    public void accessChanged(UUID roomId, UUID viewerId) {
+        try {
+            bus.publishAccessChange(new RoomAccessChanged(roomId, viewerId)).exceptionally(e -> {
+                log.warn("Could not invalidate room availability", e);
+                return 0L;
+            });
+        } catch (RuntimeException e) {
+            // Availability will reconcile; publishing a hint must not interrupt a kick.
+            log.warn("Could not invalidate room availability", e);
+        }
     }
 
     @Override
