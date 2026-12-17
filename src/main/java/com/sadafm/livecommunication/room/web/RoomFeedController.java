@@ -1,6 +1,9 @@
 package com.sadafm.livecommunication.room.web;
 
 import com.sadafm.livecommunication.room.dto.response.RoomFeedEvent;
+import com.sadafm.livecommunication.room.dto.response.RoomAvailabilityResponse;
+import com.sadafm.livecommunication.room.domain.RoomFeedEventType;
+import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomFeed;
 import com.sadafm.livecommunication.room.service.RoomPresenceService;
@@ -28,6 +31,8 @@ import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +46,9 @@ class RoomFeedController {
 
     /** How far behind a hallway may fall before it is cut off: it reconnects and starts from a fresh list. */
     private static final int MAX_BACKLOG = 256;
+    /** Keeps URL length, DB bind count and per-viewer Redis batch bounded. */
+    private static final int MAX_AVAILABILITY_ROOMS = 64;
+    private static final int MAX_AVAILABILITY_QUERY_LENGTH = MAX_AVAILABILITY_ROOMS * 37;
     /** Proxies close a stream that stays silent; a ping now and then keeps it open. */
     private static final Duration PING_EVERY = Duration.ofSeconds(20);
 
@@ -62,7 +70,11 @@ class RoomFeedController {
      * closes or its numbers move. One request is all a hallway needs, and a reconnect starts again from a fresh list.
      */
     @Get(produces = MediaType.TEXT_EVENT_STREAM)
-    Flux<Event<?>> watch(@CurrentUser UUID userId, @Nullable @QueryValue @Size(max = 10) String targetLanguage) {
+    Flux<Event<?>> watch(@CurrentUser UUID userId, @Nullable @QueryValue @Size(max = 10) String targetLanguage,
+                         @Nullable @QueryValue @Size(min = 1, max = MAX_AVAILABILITY_QUERY_LENGTH) String availabilityRoomIds) {
+        if (availabilityRoomIds != null) {
+            return watchAvailability(userId, parseRoomIds(availabilityRoomIds));
+        }
         String filter = StringUtils.trimToNull(targetLanguage);
         Flux<RoomFeedEvent> listThenChanges = Flux.defer(() -> {
             Set<UUID> matchingRoomIds = ConcurrentHashMap.newKeySet();
@@ -89,6 +101,51 @@ class RoomFeedController {
         return Flux.merge(listThenChanges.map(Event::of), pings).onBackpressureBuffer(MAX_BACKLOG, BufferOverflowStrategy.ERROR);
     }
 
+    /**
+     * The same authenticated feed, but exact-ID snapshots instead of full directory objects.
+     * Refresh on relevant lifecycle events and on the existing heartbeat cadence: pub/sub is
+     * best effort and a viewer's ban can change independently of room lifecycle.
+     * Each snapshot uses one indexed DB read and at most one pipelined Redis visibility read.
+     */
+    private Flux<Event<?>> watchAvailability(UUID userId, List<UUID> roomIds) {
+        Set<UUID> watched = Set.copyOf(roomIds);
+        Flux<Long> roomChanges = Flux.from(feed.changes())
+                .filter(event -> event.roomId() != null && watched.contains(event.roomId())
+                        && (event.type() == RoomFeedEventType.ROOM_CLOSED || event.type() == RoomFeedEventType.ROOM_OPENED
+                            || event.type() == RoomFeedEventType.ROOM_UPDATED))
+                .map(event -> 0L);
+        // Subscribe to changes before the initial snapshot. Serialize reads and retain only the latest
+        // pending trigger so a burst never queues an unbounded number of database queries.
+        return Flux.merge(roomChanges, Flux.interval(PING_EVERY), Mono.just(0L))
+                .onBackpressureLatest()
+                .concatMap(ignored -> Mono.fromCallable(() -> {
+                    List<UUID> open = rooms.activeRoomIds(roomIds);
+                    Set<UUID> banned = roomPresence.bannedRoomIds(userId, open);
+                    Set<UUID> available = new HashSet<>(open);
+                    available.removeAll(banned);
+                    return RoomAvailabilityResponse.snapshot(roomIds, roomIds.stream().filter(available::contains).toList());
+                }).subscribeOn(blocking), 1)
+                .<Event<?>>map(Event::of);
+    }
+
+    private static List<UUID> parseRoomIds(String input) {
+        var values = input.split(",", -1);
+        if (values.length == 0 || values.length > MAX_AVAILABILITY_ROOMS) {
+            throw ProblemType.INVALID_INPUT.because("Too many room IDs");
+        }
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (String value : values) {
+            try {
+                UUID id = UUID.fromString(value);
+                if (!id.toString().equalsIgnoreCase(value)) throw new IllegalArgumentException();
+                ids.add(id);
+            } catch (IllegalArgumentException invalid) {
+                throw ProblemType.INVALID_INPUT.because("Invalid room ID");
+            }
+        }
+        return List.copyOf(ids);
+    }
+
     private static boolean matchesFilter(RoomFeedEvent event, @Nullable String filter, Set<UUID> matchingRoomIds, Set<UUID> bannedRoomIds) {
         if (event.roomId() != null && bannedRoomIds.contains(event.roomId())) {
             return false;
@@ -112,3 +169,4 @@ class RoomFeedController {
         };
     }
 }
+

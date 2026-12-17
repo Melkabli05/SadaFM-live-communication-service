@@ -231,6 +231,53 @@ class RoomFeedTest extends ApiTestBase {
     }
 
     @Test
+    void exactAvailabilityFollowsClosureAndViewerVisibility() {
+        String open = createRoom("host", "Open invitation", 3);
+        String banned = createRoom("other-host", "Hidden invitation", 3);
+        createRoom("unrequested-host", "Not requested", 3);
+        String missing = UUID.randomUUID().toString();
+        redis.sync().sadd("voiceroom:{" + banned + "}:banned", id("carol").toString());
+        String uri = "/api/v1/voice-rooms/feed?availabilityRoomIds=" + open + "," + banned + "," + missing;
+        Watch watch = watch("carol", uri);
+        try {
+            await("availability snapshot", 5_000, () -> !watch.of("ROOM_AVAILABILITY").isEmpty());
+            var first = watch.of("ROOM_AVAILABILITY").getFirst();
+            assertEquals(Set.of("type", "roomIds", "availableRoomIds"), first.keySet());
+            assertEquals(List.of(open, banned, missing), first.get("roomIds"));
+            assertEquals(List.of(open), first.get("availableRoomIds"));
+
+            http.exchange(HttpRequest.DELETE(path(open, "")).bearerAuth(token("host")));
+            await("closed invitation", 5_000, () -> watch.of("ROOM_AVAILABILITY").stream()
+                    .anyMatch(snapshot -> List.of().equals(snapshot.get("availableRoomIds"))));
+
+            // The ban may change while the viewer is already connected. A lifecycle update
+            // causes a fresh visibility check rather than trusting the initial ban set.
+            redis.sync().srem("voiceroom:{" + banned + "}:banned", id("carol").toString());
+            http.exchange(HttpRequest.PATCH(path(banned, ""), Map.of("title", "Now visible")).bearerAuth(token("other-host")));
+            await("visible invitation", 5_000, () -> watch.of("ROOM_AVAILABILITY").stream()
+                    .anyMatch(snapshot -> List.of(banned).equals(snapshot.get("availableRoomIds"))));
+        } finally {
+            watch.subscription().dispose();
+        }
+
+        Watch reconnected = watch("carol", uri);
+        try {
+            await("fresh availability", 5_000, () -> !reconnected.of("ROOM_AVAILABILITY").isEmpty());
+            assertEquals(List.of(banned), reconnected.of("ROOM_AVAILABILITY").getFirst().get("availableRoomIds"));
+        } finally {
+            reconnected.subscription().dispose();
+        }
+    }
+
+    @Test
+    void invalidAvailabilityIdsAreRejected() {
+        var ex = assertThrows(HttpClientResponseException.class,
+                () -> http.exchange(HttpRequest.GET("/api/v1/voice-rooms/feed?availabilityRoomIds=invalid")
+                        .accept("text/event-stream").bearerAuth(token("carol"))));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+
+    @Test
     void itNeedsAValidToken() {
         var ex = assertThrows(HttpClientResponseException.class,
                 () -> http.exchange(HttpRequest.GET("/api/v1/voice-rooms/feed").accept("text/event-stream")

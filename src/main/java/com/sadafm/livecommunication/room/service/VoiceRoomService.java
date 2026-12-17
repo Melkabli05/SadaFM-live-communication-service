@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.service;
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.ChatRoomInviteRequest;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import io.micronaut.core.annotation.NonNull;
@@ -60,6 +61,9 @@ public interface VoiceRoomService {
     /** The ids of the rooms that are open right now. */
     List<UUID> openRoomIds();
 
+    /** Fresh subset of requested IDs, independent of directory pagination. */
+    List<UUID> activeRoomIds(List<UUID> roomIds);
+
     /** Erases every room the person ever hosted, closed ones included: a deleted account leaves no titles or topics behind. */
     void eraseRoomsHostedBy(@NonNull UUID hostId);
 
@@ -81,4 +85,8 @@ public interface VoiceRoomService {
 
     /** Sends a persistent direct room invitation notification to {@code targetUserId}. */
     void inviteUserToRoom(@NonNull UUID roomId, @NonNull UUID callerId, @NonNull UUID targetUserId);
+
+    /** Persists a verified invitation in an active private conversation. */
+    void inviteUserToChat(@NonNull UUID roomId, @NonNull UUID callerId, @NonNull ChatRoomInviteRequest request);
 }
+
