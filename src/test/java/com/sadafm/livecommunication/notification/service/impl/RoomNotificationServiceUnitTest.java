@@ -21,7 +21,18 @@ class RoomNotificationServiceUnitTest {
     @Test
     void formatsPayloadsAndSkipsSelfOrMissingSecret() {
         List<NotificationDispatchPayload> sent = new ArrayList<>();
-        NotificationDispatchClient client = sent::add;
+        NotificationDispatchClient client = new NotificationDispatchClient() {
+            @Override
+            public DispatchResult dispatch(NotificationDispatchPayload payload) {
+                sent.add(payload);
+                return new DispatchResult(1, false);
+            }
+
+            @Override
+            public List<UUID> inviteCandidates(CandidateRequest request) {
+                return request.recipientIds();
+            }
+        };
 
         RoomNotificationServiceImpl unconfigured = new RoomNotificationServiceImpl(client, new BusinessMetrics(new SimpleMeterRegistry()), "");
         UUID hostId = UUID.randomUUID();

@@ -32,8 +32,10 @@ import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
 import io.micronaut.security.rules.SecurityRule;
 import io.micronaut.validation.Validated;
+import io.micronaut.serde.annotation.Serdeable;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -111,6 +113,17 @@ class VoiceRoomController {
     @Status(HttpStatus.NO_CONTENT)
     void keepalive(UUID roomId, @CurrentUser UUID userId) {
         rooms.keepalive(roomId, userId);
+    }
+
+    @Serdeable.Deserializable
+    record InviteCandidates(@NotNull
+                            @Size(max = 100) List<@NotNull UUID> recipientIds) {}
+
+    @Post("/{roomId}/invite-candidates")
+    HttpResponse<List<UUID>> roomInviteCandidates(UUID roomId, @CurrentUser UUID userId,
+                                                 @Body @Valid InviteCandidates request) {
+        return HttpResponse.ok(rooms.roomInviteCandidates(roomId, userId, request.recipientIds()))
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store");
     }
 
     @Post("/{roomId}/invites")

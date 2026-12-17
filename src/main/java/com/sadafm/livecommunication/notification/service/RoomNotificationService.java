@@ -6,9 +6,10 @@ import io.micronaut.validation.Validated;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
-/** Asynchronous best-effort producer of persistent notifications dispatched to {@code user-service}. */
+/** Persistent notifications dispatched to {@code user-service}. */
 @Validated
 public interface RoomNotificationService {
 
@@ -25,6 +26,8 @@ public interface RoomNotificationService {
             @NotNull UUID roomId,
             @NotNull String roomTitle,
             @Nullable ParticipantPreview actorPreview);
+
+    List<UUID> roomInviteCandidates(UUID actorId, UUID roomId, List<UUID> recipientIds);
 
     void notifyCommentMentions(
             @NotNull UUID actorId,

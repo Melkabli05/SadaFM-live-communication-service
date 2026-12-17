@@ -6,6 +6,7 @@ import com.sadafm.livecommunication.notification.integration.NotificationDispatc
 import com.sadafm.livecommunication.notification.service.RoomNotificationService;
 import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
 import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
+import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.util.TextSanitizer;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Nullable;
@@ -46,21 +47,48 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
     }
 
     @Override
-    @Async(TaskExecutors.VIRTUAL)
     public void notifyRoomDirectInvite(
             UUID actorId, UUID targetUserId, UUID roomId, String roomTitle, @Nullable ParticipantPreview actorPreview) {
-        if (actorId.equals(targetUserId)) {
+        if (actorId.equals(targetUserId)) return;
+        requireDispatchConfigured();
+        var payload = payload(NotificationType.ROOM_DIRECT_INVITE, actorId, actorPreview,
+                "Someone", " invited you to a room", roomId, roomTitle, List.of(targetUserId));
+        NotificationDispatchClient.DispatchResult result;
+        try {
+            result = dispatchClient.dispatch(payload);
+        } catch (RuntimeException error) {
+            metrics.notificationDispatched(payload.type().name(), "failed");
+            log.warn("Room invitation could not be confirmed", error);
+            throw ProblemType.ROOM_INVITATION_UNCONFIRMED.because("Couldn't confirm the invitation. Try again.");
+        }
+        if (result == null) {
+            metrics.notificationDispatched(payload.type().name(), "failed");
+            throw ProblemType.ROOM_INVITATION_UNCONFIRMED.because("Couldn't confirm the invitation. Try again.");
+        }
+        if (result.delivered() > 0 || result.deduplicated()) {
+            metrics.notificationDispatched(payload.type().name(), result.deduplicated() ? "deduplicated" : "sent");
             return;
         }
-        dispatch(
-                NotificationType.ROOM_DIRECT_INVITE,
-                actorId,
-                actorPreview,
-                "Someone",
-                " invited you to a room",
-                roomId,
-                roomTitle,
-                List.of(targetUserId));
+        metrics.notificationDispatched(payload.type().name(), "skipped");
+        throw ProblemType.ROOM_INVITATION_UNAVAILABLE.because("Can't invite this person");
+    }
+
+    @Override
+    public List<UUID> roomInviteCandidates(UUID actorId, UUID roomId, List<UUID> recipientIds) {
+        if (recipientIds.isEmpty()) return List.of();
+        requireDispatchConfigured();
+        try {
+            return dispatchClient.inviteCandidates(new NotificationDispatchClient.CandidateRequest(actorId, roomId, recipientIds));
+        } catch (RuntimeException error) {
+            log.warn("Room invitation candidates could not be checked", error);
+            throw ProblemType.ROOM_INVITATION_UNCONFIRMED.because("Couldn't check who can be invited. Try again.");
+        }
+    }
+
+    private void requireDispatchConfigured() {
+        if (internalSecret == null || internalSecret.isBlank()) {
+            throw ProblemType.ROOM_INVITATION_UNCONFIRMED.because("Room invitations are unavailable. Try again.");
+        }
     }
 
     @Override
@@ -114,10 +142,17 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
             UUID roomId,
             @Nullable String body,
             @Nullable List<UUID> recipientIds) {
+        send(payload(type, actorId, preview, defaultActorLabel, titleSuffix, roomId, body, recipientIds));
+    }
+
+    private static NotificationDispatchPayload payload(
+            NotificationType type, UUID actorId, @Nullable ParticipantPreview preview,
+            String defaultActorLabel, String titleSuffix, UUID roomId, @Nullable String body,
+            @Nullable List<UUID> recipientIds) {
         String actorName = preview == null ? null : TextSanitizer.stripToLength(preview.displayName(), 100);
         String actorAvatar = preview == null ? null : TextSanitizer.stripToLength(preview.avatarUrl(), 256);
         String actorLabel = actorName != null ? actorName : defaultActorLabel;
-        send(new NotificationDispatchPayload(
+        return new NotificationDispatchPayload(
                 type,
                 actorId,
                 actorName,
@@ -125,7 +160,7 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
                 roomId,
                 TextSanitizer.stripToLength(actorLabel + titleSuffix, 120),
                 TextSanitizer.stripToLength(body, 280),
-                recipientIds));
+                recipientIds);
     }
 
     private void send(NotificationDispatchPayload payload) {

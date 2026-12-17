@@ -31,8 +31,16 @@ class RoomNotificationsTest extends ApiTestBase {
         final List<NotificationDispatchPayload> dispatched = new CopyOnWriteArrayList<>();
 
         @Override
-        public void dispatch(NotificationDispatchPayload payload) {
+        public DispatchResult dispatch(NotificationDispatchPayload payload) {
             dispatched.add(payload);
+            return result;
+        }
+
+        volatile DispatchResult result = new DispatchResult(1, false);
+
+        @Override
+        public List<UUID> inviteCandidates(CandidateRequest request) {
+            return request.recipientIds().stream().filter(id("bob")::equals).toList();
         }
     }
 
@@ -52,6 +60,26 @@ class RoomNotificationsTest extends ApiTestBase {
     @BeforeEach
     void resetDispatches() {
         recordingClient.dispatched.clear();
+        recordingClient.result = new NotificationDispatchClient.DispatchResult(1, false);
+    }
+
+    @Test
+    void pickerUsesEligibleRecipientsAndSuppressedInviteIsNotConfirmed() {
+        String room = createRoom("alice", "Permissions", 4);
+        presence.connected(uuid(room), id("alice"));
+        var body = Map.of("recipientIds", List.of(id("alice"), id("bob"), id("carol")));
+        var picker = "/api/v1/voice-rooms/" + room + "/invite-candidates";
+        var eligible = http.retrieve(HttpRequest.POST(picker, body).bearerAuth(token("alice")),
+                io.micronaut.core.type.Argument.listOf(UUID.class));
+        assertEquals(List.of(id("bob")), eligible);
+
+        recordingClient.result = new NotificationDispatchClient.DispatchResult(0, false);
+        assertProblem(io.micronaut.http.HttpStatus.FORBIDDEN, "room-invitation-unavailable",
+                () -> postJson(room, "/invites", "alice", Map.of("targetUserId", id("bob"))));
+
+        recordingClient.result = new NotificationDispatchClient.DispatchResult(0, true);
+        assertEquals(io.micronaut.http.HttpStatus.NO_CONTENT,
+                postJson(room, "/invites", "alice", Map.of("targetUserId", id("bob"))).status());
     }
 
     @Test
@@ -61,6 +89,7 @@ class RoomNotificationsTest extends ApiTestBase {
                 recordingClient.dispatched.stream().anyMatch(p -> p.type() == NotificationType.HOST_WENT_LIVE));
 
         join(roomId, "alice");
+        presence.connected(uuid(roomId), id("alice"));
         http.exchange(HttpRequest.POST("/api/v1/voice-rooms/" + roomId + "/invites", Map.of("targetUserId", id("bob").toString()))
                 .bearerAuth(token("alice")));
 

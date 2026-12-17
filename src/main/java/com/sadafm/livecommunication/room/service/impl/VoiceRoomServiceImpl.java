@@ -162,6 +162,14 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     }
 
     @Override
+    public List<UUID> roomInviteCandidates(UUID roomId, UUID callerId, List<UUID> recipients) {
+        getRequiredActiveRoom(roomId);
+        access.requireInRoom(roomId, callerId);
+        var candidates = recipients.stream().filter(id -> !callerId.equals(id)).distinct().toList();
+        return notifications.roomInviteCandidates(callerId, roomId, presence.excludeBanned(roomId, candidates));
+    }
+
+    @Override
     public void inviteUserToRoom(UUID roomId, UUID callerId, UUID targetUserId) {
         VoiceRoom room = requireInvitationRoom(roomId, callerId, targetUserId);
         notifications.notifyRoomDirectInvite(callerId, targetUserId, roomId, room.title(), sessions.profilePreview(callerId));

@@ -28,6 +28,7 @@ class ChatInvitationApiTest extends ApiTestBase {
     @Test
     void onlyActiveMembersCanDispatchAuthoritativeRoomMetadata() {
         String room = createRoom("host", "Language café", 6);
+        presence.connected(uuid(room), id("host"));
         var thread = UUID.randomUUID();
         var clientId = UUID.randomUUID();
         var payload = Map.of("targetUserId", id("peer"), "conversationId", thread, "clientMessageId", clientId);

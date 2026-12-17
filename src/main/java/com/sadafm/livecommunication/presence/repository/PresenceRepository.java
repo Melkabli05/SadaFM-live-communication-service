@@ -185,6 +185,17 @@ public class PresenceRepository extends RedisRepository {
         await(redis.sadd(bannedKey(roomId), userId.toString()), redis.expire(bannedKey(roomId), ttlSeconds));
     }
 
+    public List<UUID> excludeBanned(UUID roomId, List<UUID> candidates) {
+        if (candidates.isEmpty()) return candidates;
+        var ids = candidates.stream().map(UUID::toString).toArray(String[]::new);
+        var banned = connection.sync().smismember(bannedKey(roomId), ids);
+        var allowed = new java.util.ArrayList<UUID>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            if (!banned.get(i)) allowed.add(candidates.get(i));
+        }
+        return allowed;
+    }
+
     public boolean isBanned(UUID roomId, UUID userId) {
         return connection.sync().sismember(bannedKey(roomId), userId.toString());
     }

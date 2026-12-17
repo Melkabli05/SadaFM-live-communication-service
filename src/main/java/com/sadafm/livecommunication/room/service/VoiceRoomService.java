@@ -84,6 +84,8 @@ public interface VoiceRoomService {
     void keepalive(@NonNull UUID roomId, @NonNull UUID hostId);
 
     /** Sends a persistent direct room invitation notification to {@code targetUserId}. */
+    List<UUID> roomInviteCandidates(UUID roomId, UUID callerId, List<UUID> recipients);
+
     void inviteUserToRoom(@NonNull UUID roomId, @NonNull UUID callerId, @NonNull UUID targetUserId);
 
     /** Persists a verified invitation in an active private conversation. */
