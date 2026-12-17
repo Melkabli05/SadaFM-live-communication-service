@@ -9,6 +9,8 @@ import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.domain.VoiceRoomStatus;
 import com.sadafm.livecommunication.room.dto.RoomMapper;
 import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.ChatRoomInviteRequest;
+import com.sadafm.livecommunication.room.integration.ChatInvitationClient;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.event.VoiceRoomClosed;
@@ -22,6 +24,7 @@ import io.micronaut.cache.annotation.Cacheable;
 import io.micronaut.context.event.ApplicationEventPublisher;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
+import io.micronaut.http.HttpStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +59,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     private final RoomMapper mapper;
     private final RoomAccessValidator access;
     private final RoomNotificationService notifications;
+    private final ChatInvitationClient chatInvitations;
 
     @Override
     public RoomSessionResponse createRoom(UUID hostId, CreateVoiceRoomRequest request) {
@@ -154,6 +158,22 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
 
     @Override
     public void inviteUserToRoom(UUID roomId, UUID callerId, UUID targetUserId) {
+        VoiceRoom room = requireInvitationRoom(roomId, callerId, targetUserId);
+        notifications.notifyRoomDirectInvite(callerId, targetUserId, roomId, room.title(), sessions.profilePreview(callerId));
+    }
+
+    @Override
+    public void inviteUserToChat(UUID roomId, UUID callerId, ChatRoomInviteRequest request) {
+        VoiceRoom room = requireInvitationRoom(roomId, callerId, request.targetUserId());
+        var response = chatInvitations.invite(new ChatInvitationClient.Dispatch(callerId, request.targetUserId(),
+                request.conversationId(), request.clientMessageId(),
+                new ChatInvitationClient.RoomInvitation(room.id(), room.title(), room.targetLanguage())));
+        if (response.getStatus() != HttpStatus.NO_CONTENT) {
+            throw ProblemType.CHAT_INVITATION_UNCONFIRMED.because("Messaging service did not confirm the invitation");
+        }
+    }
+
+    private VoiceRoom requireInvitationRoom(UUID roomId, UUID callerId, UUID targetUserId) {
         if (callerId.equals(targetUserId)) {
             throw ProblemType.INVALID_INPUT.because("You cannot invite yourself to a room");
         }
@@ -162,7 +182,7 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         if (presence.isBanned(roomId, targetUserId)) {
             throw ProblemType.KICKED_FROM_ROOM.because("That user was removed from this room");
         }
-        notifications.notifyRoomDirectInvite(callerId, targetUserId, roomId, room.title(), sessions.profilePreview(callerId));
+        return room;
     }
 
     @Override

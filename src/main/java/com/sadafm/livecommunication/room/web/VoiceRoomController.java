@@ -3,6 +3,7 @@ package com.sadafm.livecommunication.room.web;
 import com.sadafm.livecommunication.participant.dto.response.RoomSessionResponse;
 import com.sadafm.livecommunication.room.dto.request.BatchPresenceRequest;
 import com.sadafm.livecommunication.room.dto.request.CreateVoiceRoomRequest;
+import com.sadafm.livecommunication.room.dto.request.ChatRoomInviteRequest;
 import com.sadafm.livecommunication.room.dto.request.InviteToRoomRequest;
 import com.sadafm.livecommunication.room.dto.request.TransferHostRequest;
 import com.sadafm.livecommunication.room.dto.request.UpdateVoiceRoomRequest;
@@ -14,6 +15,9 @@ import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
 import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.client.exceptions.HttpClientException;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -113,6 +117,29 @@ class VoiceRoomController {
     @Status(HttpStatus.NO_CONTENT)
     void inviteUser(UUID roomId, @CurrentUser UUID userId, @Body @Valid InviteToRoomRequest request) {
         rooms.inviteUserToRoom(roomId, userId, request.targetUserId());
+    }
+
+    @Post("/{roomId}/chat-invites")
+    HttpResponse<Void> inviteChat(UUID roomId, @CurrentUser UUID userId, @Body @Valid ChatRoomInviteRequest request) {
+        try {
+            rooms.inviteUserToChat(roomId, userId, request);
+            return HttpResponse.noContent();
+        } catch (HttpClientResponseException error) {
+            // Do not expose internal credentials or error bodies. Known refusals are safe to relay.
+            var status = switch (error.getStatus()) {
+                case BAD_REQUEST, FORBIDDEN, NOT_FOUND, CONFLICT, TOO_MANY_REQUESTS -> error.getStatus();
+                default -> HttpStatus.SERVICE_UNAVAILABLE;
+            };
+            var response = HttpResponse.<Void>status(status);
+            if (status == HttpStatus.TOO_MANY_REQUESTS) {
+                var retryAfter = error.getResponse().getHeaders().get(HttpHeaders.RETRY_AFTER);
+                if (retryAfter != null) response.header(HttpHeaders.RETRY_AFTER, retryAfter);
+            }
+            return response;
+        } catch (HttpClientException unavailable) {
+            // Timeout can mean the transaction committed but acknowledgement was lost.
+            return HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE);
+        }
     }
 
     @Get("/presence/{userId}")
