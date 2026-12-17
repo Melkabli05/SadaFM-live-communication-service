@@ -128,6 +128,11 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
     }
 
     @Override
+    public List<UUID> activeRoomIds(List<UUID> roomIds) {
+        return roomIds.isEmpty() ? List.of() : rooms.findActiveIds(roomIds);
+    }
+
+    @Override
     @CacheInvalidate(value = "room-feed", all = true)
     @CacheInvalidate(value = ACTIVE_ROOM_IDS_CACHE, all = true)
     public void eraseRoomsHostedBy(UUID hostId) {
@@ -254,3 +259,4 @@ class VoiceRoomServiceImpl implements VoiceRoomService {
         }
     }
 }
+

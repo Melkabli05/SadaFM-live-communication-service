@@ -32,6 +32,10 @@ public interface VoiceRoomRepository extends CrudRepository<VoiceRoom, UUID> {
     /** The ids of every room in this state: what a person must be taken out of when their account is deleted. */
     List<UUID> findIdByStatus(VoiceRoomStatus status);
 
+    /** Exact, bounded availability check; unlike discovery, there is no page or language filter. */
+    @Query("SELECT id FROM voice_rooms WHERE id IN (:roomIds) AND status = 'ACTIVE'")
+    List<UUID> findActiveIds(List<UUID> roomIds);
+
     List<VoiceRoom> findByStatus(VoiceRoomStatus status);
 
     /** Erases the rooms a host ever ran: their titles and topics are the person's own words. */
@@ -50,3 +54,4 @@ public interface VoiceRoomRepository extends CrudRepository<VoiceRoom, UUID> {
 
     CursoredPage<VoiceRoom> findByStatusAndTargetLanguage(VoiceRoomStatus status, String targetLanguage, CursoredPageable pageable);
 }
+

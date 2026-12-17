@@ -61,6 +61,9 @@ public interface VoiceRoomService {
     /** The ids of the rooms that are open right now. */
     List<UUID> openRoomIds();
 
+    /** Fresh subset of requested IDs, independent of directory pagination. */
+    List<UUID> activeRoomIds(List<UUID> roomIds);
+
     /** Erases every room the person ever hosted, closed ones included: a deleted account leaves no titles or topics behind. */
     void eraseRoomsHostedBy(@NonNull UUID hostId);
 
@@ -86,3 +89,4 @@ public interface VoiceRoomService {
     /** Persists a verified invitation in an active private conversation. */
     void inviteUserToChat(@NonNull UUID roomId, @NonNull UUID callerId, @NonNull ChatRoomInviteRequest request);
 }
+
