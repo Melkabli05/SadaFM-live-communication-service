@@ -11,6 +11,7 @@ import com.sadafm.livecommunication.room.dto.response.UserLivePresenceResponse;
 import com.sadafm.livecommunication.room.dto.response.VoiceRoomResponse;
 import com.sadafm.livecommunication.room.service.RoomPresenceService;
 import com.sadafm.livecommunication.room.service.VoiceRoomService;
+import com.sadafm.livecommunication.shared.config.ProblemType;
 import com.sadafm.livecommunication.shared.security.CurrentUser;
 import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.model.CursoredPage;
@@ -27,6 +28,7 @@ import io.micronaut.http.annotation.Patch;
 import io.micronaut.http.annotation.Post;
 import io.micronaut.http.annotation.QueryValue;
 import io.micronaut.http.annotation.Status;
+import io.micronaut.json.tree.JsonNode;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.annotation.Secured;
@@ -145,6 +147,15 @@ class VoiceRoomController {
             };
             var response = HttpResponse.<Void>status(status);
             if (status == HttpStatus.TOO_MANY_REQUESTS) {
+                if (error.getResponse().getBody(JsonNode.class)
+                        .filter(JsonNode::isObject)
+                        .map(body -> body.get("type"))
+                        .filter(JsonNode::isString)
+                        .map(JsonNode::getStringValue)
+                        .filter("urn:SadaFM:user:problem:room-invitation-already-sent"::equals)
+                        .isPresent()) {
+                    throw ProblemType.ROOM_INVITATION_ALREADY_SENT.because("An invitation already exists for this room");
+                }
                 var retryAfter = error.getResponse().getHeaders().get(HttpHeaders.RETRY_AFTER);
                 if (retryAfter != null) response.header(HttpHeaders.RETRY_AFTER, retryAfter);
             }
@@ -165,3 +176,4 @@ class VoiceRoomController {
         return roomPresence.getBatchPresence(request.userIds());
     }
 }
+

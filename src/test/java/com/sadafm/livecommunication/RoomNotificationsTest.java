@@ -78,8 +78,8 @@ class RoomNotificationsTest extends ApiTestBase {
                 () -> postJson(room, "/invites", "alice", Map.of("targetUserId", id("bob"))));
 
         recordingClient.result = new NotificationDispatchClient.DispatchResult(0, true);
-        assertEquals(io.micronaut.http.HttpStatus.NO_CONTENT,
-                postJson(room, "/invites", "alice", Map.of("targetUserId", id("bob"))).status());
+        assertProblem(io.micronaut.http.HttpStatus.TOO_MANY_REQUESTS, "room-invitation-already-sent",
+                () -> postJson(room, "/invites", "alice", Map.of("targetUserId", id("bob"))));
     }
 
     @Test
@@ -164,3 +164,4 @@ class RoomNotificationsTest extends ApiTestBase {
                         && recordingClient.dispatched.stream().anyMatch(p -> p.type() == NotificationType.COMMENT_REPLY));
     }
 }
+

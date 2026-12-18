@@ -38,6 +38,7 @@ public enum ProblemType {
     REACTING_TOO_FAST(HttpStatus.TOO_MANY_REQUESTS, "Reacting too fast"),
     INVALID_COMMENT(HttpStatus.BAD_REQUEST, "Not a comment the room can take"),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "Invalid input"),
+    ROOM_INVITATION_ALREADY_SENT(HttpStatus.TOO_MANY_REQUESTS, "Already invited to this room"),
     ROOM_INVITATION_UNAVAILABLE(HttpStatus.FORBIDDEN, "Can't invite this person"),
     ROOM_INVITATION_UNCONFIRMED(HttpStatus.SERVICE_UNAVAILABLE, "Room invitation unconfirmed"),
     CHAT_INVITATION_UNCONFIRMED(HttpStatus.SERVICE_UNAVAILABLE, "Chat invitation unconfirmed"),
@@ -78,3 +79,4 @@ public enum ProblemType {
                 .build();
     }
 }
+

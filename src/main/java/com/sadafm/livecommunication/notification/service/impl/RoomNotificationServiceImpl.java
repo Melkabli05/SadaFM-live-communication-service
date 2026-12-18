@@ -65,9 +65,13 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
             metrics.notificationDispatched(payload.type().name(), "failed");
             throw ProblemType.ROOM_INVITATION_UNCONFIRMED.because("Couldn't confirm the invitation. Try again.");
         }
-        if (result.delivered() > 0 || result.deduplicated()) {
-            metrics.notificationDispatched(payload.type().name(), result.deduplicated() ? "deduplicated" : "sent");
+        if (result.delivered() > 0) {
+            metrics.notificationDispatched(payload.type().name(), "sent");
             return;
+        }
+        if (result.deduplicated()) {
+            metrics.notificationDispatched(payload.type().name(), "deduplicated");
+            throw ProblemType.ROOM_INVITATION_ALREADY_SENT.because("An invitation already exists for this room");
         }
         metrics.notificationDispatched(payload.type().name(), "skipped");
         throw ProblemType.ROOM_INVITATION_UNAVAILABLE.because("Can't invite this person");
@@ -178,3 +182,4 @@ class RoomNotificationServiceImpl implements RoomNotificationService {
         }
     }
 }
+

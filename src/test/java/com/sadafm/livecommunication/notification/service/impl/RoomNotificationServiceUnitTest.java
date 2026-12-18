@@ -7,6 +7,7 @@ import com.sadafm.livecommunication.participant.domain.ParticipantPreview;
 import com.sadafm.livecommunication.shared.observability.BusinessMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.zalando.problem.ThrowableProblem;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,9 +15,31 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RoomNotificationServiceUnitTest {
+
+    @Test
+    void reportsAnAlreadyInvitedRecipientWithoutClaimingDelivery() {
+        NotificationDispatchClient client = new NotificationDispatchClient() {
+            @Override
+            public DispatchResult dispatch(NotificationDispatchPayload payload) {
+                return new DispatchResult(0, true);
+            }
+
+            @Override
+            public List<UUID> inviteCandidates(CandidateRequest request) {
+                return List.of();
+            }
+        };
+
+        RoomNotificationServiceImpl service =
+                new RoomNotificationServiceImpl(client, new BusinessMetrics(new SimpleMeterRegistry()), "secret");
+        var rejection = assertThrows(ThrowableProblem.class, () ->
+                service.notifyRoomDirectInvite(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Room", null));
+        assertEquals(429, rejection.getStatus().getStatusCode());
+    }
 
     @Test
     void formatsPayloadsAndSkipsSelfOrMissingSecret() {
@@ -58,3 +81,4 @@ class RoomNotificationServiceUnitTest {
         assertEquals(List.of(other), sent.get(1).recipientIds());
     }
 }
+

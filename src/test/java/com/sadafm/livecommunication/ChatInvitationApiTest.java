@@ -23,6 +23,7 @@ class ChatInvitationApiTest extends ApiTestBase {
     void resetInvitations() {
         invitations.requests.clear();
         invitations.status = HttpStatus.NO_CONTENT;
+        invitations.problemType = null;
     }
 
     @Test
@@ -62,5 +63,10 @@ class ChatInvitationApiTest extends ApiTestBase {
         invitations.status = HttpStatus.TOO_MANY_REQUESTS;
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, assertThrows(HttpClientResponseException.class,
                 () -> postJson(room, "/chat-invites", "host", payload)).getStatus());
+
+        invitations.problemType = "urn:SadaFM:user:problem:room-invitation-already-sent";
+        assertProblem(HttpStatus.TOO_MANY_REQUESTS, "room-invitation-already-sent",
+                () -> postJson(room, "/chat-invites", "host", payload));
     }
 }
+
