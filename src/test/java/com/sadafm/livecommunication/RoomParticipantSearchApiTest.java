@@ -2,6 +2,7 @@ package com.sadafm.livecommunication;
 
 import com.sadafm.livecommunication.presence.repository.PresenceRepository;
 import com.sadafm.livecommunication.support.ApiTestBase;
+import com.sadafm.livecommunication.support.FakeLiveKitGateway;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpStatus;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RoomParticipantSearchApiTest extends ApiTestBase {
     @Inject
     StatefulRedisConnection<String, String> redis;
+    @Inject
+    PresenceRepository presence;
 
     private final List<String> profileKeys = new ArrayList<>();
 
@@ -39,7 +42,10 @@ class RoomParticipantSearchApiTest extends ApiTestBase {
     void queryOnlyExposesActiveMembersAndFindsAStageSpeakerByHandle() {
         String room = createRoom("search-host", "Room with mentions", 8);
         String otherRoom = createRoom("search-other-host", "Other room", 8);
-        seatSpeaker(room, "search-host", "search-speaker");
+        confirmMediaPresence(room, "search-host");
+        join(room, "search-speaker");
+        confirmMediaPresence(room, "search-speaker");
+        postEmpty(room, "/stage/promote/" + id("search-speaker"), "search-host");
         seed(room, "search-speaker", "nora", "On stage", "ACTIVE", (double) Long.MAX_VALUE);
         seed(room, "search-listener", "hello", "Nora Listener", "ACTIVE", (double) Long.MAX_VALUE);
         seed(room, "search-hidden", "nora-hidden", "Nora hidden", "DEACTIVATED", (double) Long.MAX_VALUE);
@@ -52,7 +58,7 @@ class RoomParticipantSearchApiTest extends ApiTestBase {
         delete(room, "/participants/" + id("search-removed"), "search-host");
         seed(otherRoom, "search-away", "nora-away", "Nora away", "ACTIVE", (double) Long.MAX_VALUE);
 
-        // Refresh membership after arranging the fixture; this suite uses a short presence timeout.
+        // Read the joined snapshot after seeding the cache and confirming media presence.
         Map<String, Object> session = join(room, "search-host");
         var snapshot = (Map<String, Object>) session.get("snapshot");
         var speakers = (List<Map<String, Object>>) snapshot.get("speakers");
@@ -86,7 +92,7 @@ class RoomParticipantSearchApiTest extends ApiTestBase {
         for (int i = 0; i < 25; i++) {
             seed(room, "search-paged-" + i, "aya-" + i, "Aya", "ACTIVE", (double) Long.MAX_VALUE);
         }
-        join(room, "search-host");
+        confirmMediaPresence(room, "search-host");
         var first = search(room, "?query=aya");
         assertEquals(true, first.get("searchApplied"));
         assertEquals(true, first.get("hasMoreAudience"));
@@ -107,6 +113,12 @@ class RoomParticipantSearchApiTest extends ApiTestBase {
         var empty = search(room, "?query=missing");
         assertEquals(true, empty.get("searchApplied"));
         assertTrue(items(empty).isEmpty());
+    }
+
+    // The fake LiveKit only issues tokens; emulate the participant_joined webhook's Redis membership.
+    private void confirmMediaPresence(String room, String user) {
+        gateway.connectedParticipants.add(new FakeLiveKitGateway.Removal(UUID.fromString(room), id(user)));
+        presence.connected(UUID.fromString(room), id(user));
     }
 
     private void seed(String room, String testUser, String username, String displayName, String status, double lastSeen) {
