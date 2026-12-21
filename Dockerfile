@@ -29,7 +29,7 @@ COPY gradle gradle
 COPY src src
 # Maven Central sometimes drops a connection mid-build. Gradle gets longer timeouts and more download attempts, the whole step is
 # retried, and the cache mount keeps what was already downloaded, so every attempt (and a re-run of `docker build`) resumes.
-RUN --mount=type=cache,target=/root/.gradle \
+RUN \
     for attempt in 1 2 3; do \
         ./gradlew --no-daemon --console=plain \
             -Dorg.gradle.internal.http.connectionTimeout=60000 \
@@ -45,9 +45,9 @@ WORKDIR /home/app
 # Nothing in the service needs root: run as an unprivileged user. The ids are numeric because `COPY --link` cannot resolve a
 # user name in --chown.
 RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
-COPY --link --chown=10001:10001 --from=build /workspace/build/docker/main/layers/libs /home/app/libs
-COPY --link --chown=10001:10001 --from=build /workspace/build/docker/main/layers/app /home/app/
-COPY --link --chown=10001:10001 --from=build /workspace/build/docker/main/layers/resources /home/app/resources
+COPY --chown=10001:10001 --from=build /workspace/build/docker/main/layers/libs /home/app/libs
+COPY --chown=10001:10001 --from=build /workspace/build/docker/main/layers/app /home/app/
+COPY --chown=10001:10001 --from=build /workspace/build/docker/main/layers/resources /home/app/resources
 USER 10001:10001
 # Size the heap from the container's memory limit rather than the JVM's small default share of it, and use the compact object header
 # (a product flag in Java 25: every object is smaller, which matters most on a small instance).
