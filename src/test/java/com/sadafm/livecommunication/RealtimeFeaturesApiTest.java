@@ -218,10 +218,11 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
     }
 
     @Test
-    void hostCanChooseBoundedHotSeatDurationsAndModeratorsCannotSetThem() {
+    void onlyHostCanStartHotSeatAndItsDurationStaysBounded() {
         String roomId = createRoom("host", "Duration validation", 3);
-        join(roomId, "host");
-        join(roomId, "moderator");
+        var presence = "voiceroom:{" + roomId + "}:presence";
+        redis.sync().zadd(presence, (double) Long.MAX_VALUE, id("host").toString());
+        redis.sync().zadd(presence, (double) Long.MAX_VALUE, id("moderator").toString());
         postEmpty(roomId, "/moderators/" + id("moderator"), "host");
 
         for (int duration : List.of(60, 90, 120, 240, 300)) {
@@ -245,8 +246,8 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
                 Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?", "durationSeconds", 240)));
         assertEquals(HttpStatus.FORBIDDEN, moderatorDuration.getStatus());
 
-        assertEquals(HttpStatus.OK, postJson(roomId, "/activity", "moderator",
-                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?")).status());
+        assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> postJson(roomId, "/activity", "moderator",
+                Map.of("type", "HOT_SEAT", "prompt", "Coffee or tea?")));
     }
 
     @Test
@@ -355,6 +356,35 @@ class RealtimeFeaturesApiTest extends ApiTestBase {
         var reveal = gateway.events.stream().filter(e -> e.roomId().equals(room)
                 && e.type() == RoomEventType.ACTIVITY_REVEALED).findFirst().orElseThrow().engagement();
         assertEquals(10_000L, reveal.activity().quizReviewEndsAt() - reveal.serverNow());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void onlyHostCanLaunchTwoTruthsAndPollWhileOthersCanPlay() {
+        String roomId = createRoom("host", "Host-only game launch", 8);
+        var presence = "voiceroom:{" + roomId + "}:presence";
+        for (String user : List.of("host", "moderator", "speaker", "listener")) {
+            redis.sync().zadd(presence, (double) Long.MAX_VALUE, id(user).toString());
+        }
+        redis.sync().zadd("voiceroom:{" + roomId + "}:stage", 1, id("speaker").toString());
+        postEmpty(roomId, "/moderators/" + id("moderator"), "host");
+
+        var truths = Map.of("type", "TWO_TRUTHS",
+                "statements", List.of("I have a cat", "I play tennis", "I live on Mars"), "oddIndex", 2);
+        var poll = Map.of("question", "What next?", "optionA", "Food", "optionB", "Travel");
+        for (String nonHost : List.of("moderator", "speaker", "listener")) {
+            assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> postJson(roomId, "/activity", nonHost, truths));
+            assertProblem(HttpStatus.FORBIDDEN, "not-room-host", () -> postJson(roomId, "/activity/poll", nonHost, poll));
+        }
+
+        var started = (Map<String, Object>) postEngagement(roomId, "/activity", "host", truths).get("activity");
+        var opened = (Map<String, Object>) postEngagement(roomId, "/activity/poll", "host", poll).get("poll");
+        assertEquals(HttpStatus.OK, postJson(roomId, "/activity/guess", "speaker",
+                Map.of("id", started.get("id"), "choice", 2)).status());
+        assertEquals(HttpStatus.OK, postJson(roomId, "/activity/poll/vote", "listener",
+                Map.of("id", opened.get("id"), "choice", "B")).status());
+        assertEquals(HttpStatus.OK, http.exchange(HttpRequest.DELETE(path(roomId, "/activity/poll"),
+                Map.of("id", opened.get("id"))).bearerAuth(token("moderator"))).status());
     }
 
     private Map<String, Object> postEngagement(String roomId, String suffix, String user, Object body) {

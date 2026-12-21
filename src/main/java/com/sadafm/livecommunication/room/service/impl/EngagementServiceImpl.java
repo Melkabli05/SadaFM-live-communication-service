@@ -338,7 +338,7 @@ class EngagementServiceImpl implements EngagementService {
             case FORBIDDEN -> ProblemType.NOT_ROOM_MODERATOR.because("Only a room moderator can do this");
             case TURN_LOCKED -> ProblemType.MIC_TURN_LOCKED.because(
                     "The microphone is locked until your Hot Seat turn.");
-            case HOST_ONLY -> ProblemType.NOT_ROOM_HOST.because("Only the host can set an activity duration");
+            case HOST_ONLY -> ProblemType.NOT_ROOM_HOST.because("Only the room host can do this");
             case NOT_IN_ROOM, ABSENT -> ProblemType.NOT_IN_ROOM.because("Participant is not currently in the room");
             case NOT_SEATED -> ProblemType.NOT_IN_ROOM.because("The selected participant is not on stage");
             case FULL -> ProblemType.STAGE_FULL.because("All stage seats are taken");
