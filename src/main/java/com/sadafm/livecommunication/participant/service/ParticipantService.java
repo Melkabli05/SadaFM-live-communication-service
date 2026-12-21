@@ -50,5 +50,6 @@ public interface ParticipantService {
     /** Who is in the room, with roles and whether they are inside a grace lease. */
     List<ParticipantResponse> listParticipants(@NonNull UUID roomId);
 
-    AudiencePage audience(@NonNull UUID roomId, @NonNull UUID userId, @Nullable UUID cursor);
+    /** With no query this is a listener-only browse; a query searches all current room participants. */
+    AudiencePage audience(@NonNull UUID roomId, @NonNull UUID userId, @Nullable UUID cursor, @Nullable String query);
 }

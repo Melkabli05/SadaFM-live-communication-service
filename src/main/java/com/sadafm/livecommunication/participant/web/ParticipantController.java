@@ -55,8 +55,9 @@ class ParticipantController {
     }
 
     @Get("/audience")
-    AudiencePage audience(UUID roomId, @CurrentUser UUID userId, @Nullable @QueryValue UUID cursor) {
-        return participants.audience(roomId, userId, cursor);
+    AudiencePage audience(UUID roomId, @CurrentUser UUID userId, @Nullable @QueryValue UUID cursor,
+                          @Nullable @QueryValue("query") String query) {
+        return participants.audience(roomId, userId, cursor, query);
     }
 
     /** Host moderation: removes the participant from the room and bars them from rejoining. */
