@@ -1,5 +1,6 @@
 local pollKey = KEYS[7]
 local progressEvents = {}
+if action == 'open' and user ~= host then return {'HOST_ONLY'} end
 if action ~= 'vote' and not moderator then return {'FORBIDDEN'} end
 -- Public view of a poll: the only shape that ever leaves the server (HTTP
 -- response and SSE broadcast share it). Keep in sync with the copy in

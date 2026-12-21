@@ -52,9 +52,8 @@ if action == 'timer' then
   end
 end
 if action == 'start' then
-  if not moderator and not (data.type == 'TWO_TRUTHS' and seated(user)) then return {'FORBIDDEN'} end
+  if user ~= host then return {'HOST_ONLY'} end
   local durationSeconds = optional(data.durationSeconds)
-  if durationSeconds and user ~= host then return {'HOST_ONLY'} end
   if data.type == 'QUIZ_ROUND' and not durationSeconds then durationSeconds = 15 end
   if data.type == 'WORD_CHALLENGE' and not durationSeconds then durationSeconds = 15 end
   local speaker = optional(data.speakerUserId)
