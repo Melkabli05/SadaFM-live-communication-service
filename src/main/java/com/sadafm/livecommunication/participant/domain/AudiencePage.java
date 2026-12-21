@@ -9,5 +9,9 @@ import java.util.UUID;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Serdeable
-public record AudiencePage(List<ParticipantPreview> audiencePreview, boolean hasMoreAudience, @Nullable UUID nextCursor) {
+public record AudiencePage(List<ParticipantPreview> audiencePreview, boolean hasMoreAudience, @Nullable UUID nextCursor,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Boolean searchApplied) {
+    public AudiencePage(List<ParticipantPreview> audiencePreview, boolean hasMoreAudience, @Nullable UUID nextCursor) {
+        this(audiencePreview, hasMoreAudience, nextCursor, null);
+    }
 }

@@ -157,7 +157,8 @@ public class RoomJoinRepository extends RedisRepository {
         var stats = new RoomLiveStats(speakerIds.stream().map(UUID::fromString).toList(), raw.participantCount(), raw.handRaiseCount());
         var speakers = speakerIds.stream().map(id -> {
             var preview = previews.get(id);
-            return new ParticipantPreview(preview.userId(), preview.displayName(), preview.avatarUrl(), preview.nativeLanguage(), reconnecting.contains(id));
+            return new ParticipantPreview(preview.userId(), preview.displayName(), preview.avatarUrl(), preview.nativeLanguage(),
+                    reconnecting.contains(id), preview.username(), null);
         }).toList();
         var handRaiseProfiles = handQueueStrings.stream().map(previews::get).filter(Objects::nonNull).toList();
         var queue = raw.queue().stream()
@@ -219,7 +220,7 @@ public class RoomJoinRepository extends RedisRepository {
         if (joiner != null) ids.add(joiner);
         Map<String, RedisFuture<List<KeyValue<String, String>>>> requests = new LinkedHashMap<>();
         for (String id : ids) {
-            requests.put(id, redis.hmget("user:profile:{" + id + "}", "displayName", "avatarUrl", "nativeLanguage", "status"));
+            requests.put(id, redis.hmget("user:profile:{" + id + "}", "displayName", "avatarUrl", "nativeLanguage", "status", "username"));
         }
         return requests;
     }
@@ -233,7 +234,8 @@ public class RoomJoinRepository extends RedisRepository {
             result.put(id, new ParticipantPreview(UUID.fromString(id),
                     active ? fields.get(0).getValueOrElse(null) : null,
                     active ? fields.get(1).getValueOrElse(null) : null,
-                    active ? fields.get(2).getValueOrElse(null) : null, false));
+                    active ? fields.get(2).getValueOrElse(null) : null, false,
+                    active ? fields.get(4).getValueOrElse(null) : null, null));
         });
         return result;
     }

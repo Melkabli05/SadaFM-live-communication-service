@@ -19,6 +19,7 @@ import com.sadafm.livecommunication.room.domain.RoomEventType;
 import com.sadafm.livecommunication.room.domain.VoiceRoom;
 import com.sadafm.livecommunication.room.dto.RoomMapper;
 import com.sadafm.livecommunication.room.repository.EngagementRepository;
+import com.sadafm.livecommunication.room.repository.SpeakerProfileRepository;
 import com.sadafm.livecommunication.room.service.HotSeatMicrophonePolicy;
 import com.sadafm.livecommunication.room.service.RoomAccessValidator;
 import com.sadafm.livecommunication.room.service.RoomEvents;
@@ -64,6 +65,7 @@ class ParticipantServiceImpl implements ParticipantService {
     private final EngagementRepository engagement;
     private final HotSeatMicrophonePolicy microphonePolicy;
     private final BusinessMetrics metrics;
+    private final SpeakerProfileRepository speakerProfiles;
 
     @Override
     public RoomSessionResponse joinRoom(UUID roomId, UUID userId) {
@@ -282,10 +284,20 @@ class ParticipantServiceImpl implements ParticipantService {
     }
 
     @Override
-    public AudiencePage audience(UUID roomId, UUID userId, UUID cursor) {
-        rooms.getRequiredActiveRoom(roomId);
+    public AudiencePage audience(UUID roomId, UUID userId, UUID cursor, @Nullable String query) {
+        var room = rooms.getRequiredActiveRoom(roomId);
         access.requireInRoom(roomId, userId);
-        return roomJoin.audience(roomId, cursor);
+        if (query == null || query.isBlank()) {
+            return roomJoin.audience(roomId, cursor);
+        }
+        if (query.length() > 64) {
+            throw ProblemType.INVALID_INPUT.because("Room participant search must be at most 64 characters");
+        }
+
+        var roster = rosterRepository.read(roomId);
+        var candidates = roster.present().stream().filter(id -> !id.equals(userId)).toList();
+        var profiles = speakerProfiles.findSummaries(candidates);
+        return RoomParticipantSearch.page(room, roster, candidates, profiles, cursor, query);
     }
 
     private void dropPresence(UUID roomId, UUID userId) {
