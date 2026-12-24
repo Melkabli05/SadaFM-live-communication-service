@@ -31,7 +31,7 @@ RUN set -eux; \
     test "$(od -An -tx1 -N4 /native/application | tr -d '[:space:]')" = 7f454c46; \
     ls -lh /native
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 WORKDIR /home/app
 RUN DEBIAN_FRONTEND=noninteractive apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
